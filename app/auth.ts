@@ -1,0 +1,164 @@
+"use client";
+
+/**
+ * Customer accounts (buyer / seller / tailor).
+ * Saved in this browser/phone for now (same idea as store.ts). When you add a real backend,
+ * replace readAccounts/writeAccounts and the hashing with calls to your server, and keep the
+ * rest of the app the same. Passwords are never stored as plain text.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { cloudEnabled, useAuth as useCloudAuth, cloudSignUp, cloudSignIn, cloudSignOut, cloudRpc, cloudSet, cloudDelete, cloudFetchDoc, watchCollection, watchDoc } from "./cloud";
+
+export type Role = "buyer" | "seller" | "tailor";
+export type Account = {
+  id: string; role: Role; email: string; phone: string; username: string;
+  dob: string; address: string; country: string; state?: string; city?: string; passHash: string; date: string;
+};
+export type SignUp = Omit<Account, "id" | "passHash" | "date"> & { password: string };
+export type AuthErr = "role" | "email" | "phone" | "user" | "dob" | "addr" | "country" | "state" | "city" | "pass" | "taken" | "login" | "confirm";
+export const ROLES: Role[] = ["buyer", "seller", "tailor"];
+export const NG_STATES = ["Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bayelsa", "Benue", "Borno", "Cross River", "Delta", "Ebonyi", "Edo", "Ekiti", "Enugu", "FCT Abuja", "Gombe", "Imo", "Jigawa", "Kaduna", "Kano", "Katsina", "Kebbi", "Kogi", "Kwara", "Lagos", "Nasarawa", "Niger", "Ogun", "Ondo", "Osun", "Oyo", "Plateau", "Rivers", "Sokoto", "Taraba", "Yobe", "Zamfara"];
+/** "12 Zaria Road, Sabon Gari, Kano" from an account (older accounts may not have city/state) */
+export const fullAddress = (a: { address: string; city?: string; state?: string }) => [a.address, a.city, a.state].filter(Boolean).join(", ");
+export const COUNTRIES = ["Nigeria", "Niger", "Ghana", "Cameroon", "Chad", "Benin", "Togo", "Sudan", "Senegal", "Mali", "Burkina Faso", "United Kingdom", "United States", "Canada", "Saudi Arabia", "United Arab Emirates", "Other"];
+
+const AK = "aw-accounts";
+const SK = "aw-session";
+const EVT = "aw-auth";
+
+function readJSON<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } }
+function writeJSON(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+const ping = () => { try { window.dispatchEvent(new Event(EVT)); } catch {} };
+
+export const normPhone = (p: string) => {
+  const d = p.replace(/\D/g, "");
+  return d.startsWith("0") && d.length === 11 ? "234" + d.slice(1) : d;
+};
+const uid = () => "U-" + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 46656).toString(36).toUpperCase();
+
+async function hashPass(pw: string, salt: string): Promise<string> {
+  const text = "arewawear:" + salt + ":" + pw;
+  try {
+    if (globalThis.crypto?.subtle) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+  } catch {}
+  let h = 5381; for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0; // fallback for very old webviews
+  return "x" + (h >>> 0).toString(16);
+}
+
+export function validate(d: SignUp): AuthErr | null {
+  if (!ROLES.includes(d.role)) return "role";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email.trim())) return "email";
+  const ph = normPhone(d.phone); if (ph.length < 8 || ph.length > 15) return "phone";
+  if (!/^[a-z0-9_.]{3,20}$/.test(d.username.trim().toLowerCase())) return "user";
+  const t = Date.parse(d.dob);
+  if (!d.dob || Number.isNaN(t) || t > Date.now() || new Date(t).getFullYear() < 1900) return "dob";
+  if (d.address.trim().length < 5) return "addr";
+  if (d.country.trim().length < 2) return "country";
+  if ((d.state ?? "").trim().length < 2) return "state";
+  if ((d.city ?? "").trim().length < 2) return "city";
+  if (d.password.length < 6) return "pass";
+  return null;
+}
+
+/** Accounts on Supabase (when the backend is connected). The account id is the Supabase user id. */
+function useCloudAccounts() {
+  const c = useCloudAuth();
+  const [profile, setProfile] = useState<Account | null>(null);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  useEffect(() => {
+    if (!c.ready || !c.uid || c.isAdmin) { setProfile(null); return; }
+    return watchDoc(`accounts/${c.uid}`, d => setProfile(d ? ({ ...(d as Account), id: c.uid }) : null));
+  }, [c.ready, c.uid, c.isAdmin]);
+  useEffect(() => {
+    if (!c.isAdmin) { setAccounts([]); return; }
+    return watchCollection("accounts", rows => setAccounts((rows as Account[]).map(r => ({ ...r, id: String(r.id ?? "") }))));
+  }, [c.isAdmin]);
+
+  async function register(d: SignUp): Promise<{ ok: true; account: Account } | { ok: false; err: AuthErr }> {
+    const bad = validate(d); if (bad) return { ok: false, err: bad };
+    const email = d.email.trim().toLowerCase(), username = d.username.trim().toLowerCase(), phone = normPhone(d.phone);
+    try {
+      const taken = await cloudRpc<string | null>("account_conflict", { p_username: username, p_email: email, p_phone: phone });
+      if (taken) return { ok: false, err: "taken" };
+    } catch {}
+    let id: string;
+    try { id = await cloudSignUp(email, d.password, username); }
+    catch (e) {
+      const m = e instanceof Error ? e.message : "";
+      if (/confirm/i.test(m)) return { ok: false, err: "confirm" };
+      return { ok: false, err: /already|registered|exists/i.test(m) ? "taken" : "email" };
+    }
+    const acc: Account = {
+      id, role: d.role, email, phone, username, dob: d.dob, address: d.address.trim(), country: d.country.trim(), state: (d.state ?? "").trim(), city: (d.city ?? "").trim(),
+      passHash: "", date: new Date().toISOString(),
+    };
+    await cloudSet("accounts", id, { ...acc, id });
+    return { ok: true, account: acc };
+  }
+  async function login(ident: string, password: string): Promise<{ ok: true; account: Account } | { ok: false; err: AuthErr }> {
+    const q = ident.trim().toLowerCase(); const qp = normPhone(ident);
+    let email: string | null = null;
+    try { email = await cloudRpc<string | null>("login_email", { p_ident: q, p_phone: qp.length >= 8 ? qp : "" }); } catch {}
+    if (!email) return { ok: false, err: "login" };
+    let uid = "";
+    try { uid = await cloudSignIn(email, password); } catch { return { ok: false, err: "login" }; }
+    const mine = await cloudFetchDoc("accounts", uid);
+    if (!mine) { cloudSignOut(); return { ok: false, err: "login" }; }
+    return { ok: true, account: { ...(mine as Account), id: uid } };
+  }
+  const logout = () => { cloudSignOut(); };
+  const remove = (id: string) => { cloudDelete("accounts", id); };
+
+  return { ready: c.ready, account: profile, accounts, register, login, logout, remove };
+}
+
+export function useAuthUser() {
+  if (cloudEnabled) return useCloudAccounts();
+  return useLocalAccounts();
+}
+
+function useLocalAccounts() {
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [sid, setSid] = useState("");
+  const [ready, setReady] = useState(false);
+  const load = useCallback(() => {
+    setAccounts(readJSON<Account[]>(AK, []));
+    try { setSid(sessionStorage.getItem(SK) || localStorage.getItem(SK) || ""); } catch { setSid(""); }
+    setReady(true);
+  }, []);
+  useEffect(() => {
+    load();
+    window.addEventListener("storage", load); window.addEventListener(EVT, load);
+    return () => { window.removeEventListener("storage", load); window.removeEventListener(EVT, load); };
+  }, [load]);
+
+  const account = accounts.find(a => a.id === sid) ?? null;
+  const setSession = (id: string) => { try { id ? localStorage.setItem(SK, id) : localStorage.removeItem(SK); } catch {} ping(); };
+
+  async function register(d: SignUp): Promise<{ ok: true; account: Account } | { ok: false; err: AuthErr }> {
+    const bad = validate(d); if (bad) return { ok: false, err: bad };
+    const all = readJSON<Account[]>(AK, []);
+    const email = d.email.trim().toLowerCase(), username = d.username.trim().toLowerCase(), phone = normPhone(d.phone);
+    if (all.some(a => a.email === email || a.username === username || normPhone(a.phone) === phone)) return { ok: false, err: "taken" };
+    const acc: Account = {
+      id: uid(), role: d.role, email, phone, username, dob: d.dob, address: d.address.trim(), country: d.country.trim(), state: (d.state ?? "").trim(), city: (d.city ?? "").trim(),
+      passHash: await hashPass(d.password, username), date: new Date().toISOString(),
+    };
+    writeJSON(AK, [acc, ...all]); setSession(acc.id);
+    return { ok: true, account: acc };
+  }
+  async function login(ident: string, password: string): Promise<{ ok: true; account: Account } | { ok: false; err: AuthErr }> {
+    const q = ident.trim().toLowerCase(); const qp = normPhone(ident);
+    const acc = readJSON<Account[]>(AK, []).find(a => a.email === q || a.username === q || (qp.length >= 8 && normPhone(a.phone) === qp));
+    if (!acc || acc.passHash !== (await hashPass(password, acc.username))) return { ok: false, err: "login" };
+    setSession(acc.id);
+    return { ok: true, account: acc };
+  }
+  const logout = () => setSession("");
+  const remove = (id: string) => { writeJSON(AK, readJSON<Account[]>(AK, []).filter(a => a.id !== id)); if (id === sid) setSession(""); else ping(); };
+
+  return { ready, account, accounts, register, login, logout, remove };
+}

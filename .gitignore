@@ -1,0 +1,13 @@
+node_modules
+.next
+out
+android/build
+android/app/build
+android/.gradle
+android/local.properties
+.env.local
+preview.html
+preview-live.html
+admin-preview.html
+*.tsbuildinfo
+arewawear-app.zip

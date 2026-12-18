@@ -1,0 +1,307 @@
+"use client";
+
+import "./tailor.css";
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
+import { GARMENTS, JOB_STATUSES, useStore, type JobStatus, type Tailor, type TailorPay } from "../store";
+import { useAuthUser } from "../auth";
+
+type Lang = "en" | "ha";
+const L = {
+  en: {
+    title: "My Shop", main: "Main page", signOut: "Sign out", needSignIn: "Please sign in to open your shop.", goMain: "Go to main page", notTailor: "This page is for tailor accounts.", loading: "Loading…",
+    orders: "Orders", work: "My work", chats: "Chats", pay: "Payments", profile: "Profile",
+    setupH: "Finish setting up your shop", setupP: "Customers can send you cloth once your shop is open.", chk1: "Days per cloth and number of workers", chk2: "Prices for each outfit", chk3: "Payment details",
+    openShop: "Open my shop for orders", shopOpen: "Your shop is open for orders", closed: "Not open for orders yet",
+    noOrders: "No orders yet. They will appear here when customers send you cloth.", paid: "Paid", customer: "Customer", sizes: "Measurements", measureMe: "Customer wants you to measure them", total: "Total", payNow: "Paid now", delivery: "Delivery", pickup: "Pickup", whatsapp: "Call", status: "Status",
+    workH: "Post your finished clothes", workP: "Photos appear on your public page so new customers can see your work.", photo: "Choose photo", whatIs: "What is it? (e.g. Babban riga, white)", priceOpt: "Price in ₦ (optional)", post: "Post", del: "Delete", noWork: "No posts yet.", needPhoto: "Choose a photo first.", needTitle: "Write a short title.",
+    noChats: "No messages yet. Customers who chat with your shop will appear here.", reply: "Write a reply…", send: "Send", guest: "Guest customer",
+    payH: "How customers pay you", bank: "Bank name", accName: "Account name", accNo: "Account number", cash: "Accept cash when the customer collects or receives the clothes", dep: "Deposit to start sewing (%)", payNote: "Customers see these details when they choose bank transfer.",
+    save: "Save", saved: "Saved",
+    shopName: "Shop name", specialty: "What you sew (e.g. Babban riga, Kaftan)", bio: "About your shop", city: "City / State", address: "Workshop address", phone: "Phone / WhatsApp number",
+    days: "Days to finish one cloth", workers: "People sewing at the same time", queue: "Clothes already waiting", prices: "Sewing price for each outfit (₦)",
+    garments: ["Babban riga", "Kaftan / Senator", "Women's traditional wear", "Other custom outfit"],
+    errName: "Enter your shop name.", errDays: "Days must be between 1 and 60.", errTaken: "That shop name is already used. Choose another.", errPrice: "Enter a price for every outfit.", errBank: "Enter bank name, account name and account number.",
+  },
+  ha: {
+    title: "Shagona", main: "Babban shafi", signOut: "Fita", needSignIn: "Shiga don buɗe shagonka.", goMain: "Je babban shafi", notTailor: "Wannan shafi na asusun tela ne.", loading: "Ana lodi…",
+    orders: "Oda", work: "Ayyukana", chats: "Hira", pay: "Biyan kuɗi", profile: "Bayani",
+    setupH: "Kammala shirya shagonka", setupP: "Kwastomomi za su iya turo maka yadi idan shagonka a buɗe yake.", chk1: "Kwanakin dinki da adadin masu dinki", chk2: "Farashin kowane irin dinki", chk3: "Bayanan biyan kuɗi",
+    openShop: "Buɗe shagona don oda", shopOpen: "Shagonka a buɗe yake don oda", closed: "Ba a buɗe don oda ba tukuna",
+    noOrders: "Babu oda tukuna. Za su bayyana a nan idan kwastomomi sun turo maka yadi.", paid: "An biya", customer: "Kwastoma", sizes: "Ma'auni", measureMe: "Kwastoma yana so ka auna shi", total: "Jimla", payNow: "An biya yanzu", delivery: "Kai gida", pickup: "Ɗauka da kansa", whatsapp: "Call", status: "Matsayi",
+    workH: "Saka dinkunan da ka gama", workP: "Hotunan za su bayyana a shafinka don sabbin kwastomomi su ga aikinka.", photo: "Zaɓi hoto", whatIs: "Menene wannan? (misali Babban riga, fari)", priceOpt: "Farashi a ₦ (ba dole ba)", post: "Saka", del: "Share", noWork: "Babu abin da aka saka tukuna.", needPhoto: "Zaɓi hoto tukuna.", needTitle: "Rubuta ɗan taken.",
+    noChats: "Babu saƙo tukuna. Kwastomomin da suka yi magana da shagonka za su bayyana a nan.", reply: "Rubuta amsa…", send: "Aika", guest: "Kwastoma baƙo",
+    payH: "Yadda kwastomomi za su biya ka", bank: "Sunan banki", accName: "Sunan asusu", accNo: "Lambar asusu", cash: "Karɓi kuɗi a hannu lokacin da kwastoma ya karɓi kayan", dep: "Kuɗin farawa dinki (%)", payNote: "Kwastomomi suna ganin waɗannan bayanai idan suka zaɓi tura ta banki.",
+    save: "Ajiye", saved: "An ajiye",
+    shopName: "Sunan shago", specialty: "Abin da kake dinka (misali Babban riga, Kaftan)", bio: "Game da shagonka", city: "Birni / Jiha", address: "Adireshin wurin dinki", phone: "Lambar waya / WhatsApp",
+    days: "Kwanaki don kammala yadi ɗaya", workers: "Masu dinki a lokaci ɗaya", queue: "Yadin da ke jira", prices: "Farashin dinki na kowane iri (₦)",
+    garments: ["Babban riga", "Kaftan / Senator", "Kayan gargajiya na mata", "Wani dinki na musamman"],
+    errName: "Rubuta sunan shago.", errDays: "Kwanaki su kasance 1 zuwa 60.", errTaken: "An riga an yi amfani da wannan sunan shago. Zaɓi wani.", errPrice: "Rubuta farashi na kowane iri.", errBank: "Rubuta sunan banki, sunan asusu da lambar asusu.",
+  },
+};
+type Tab = "orders" | "work" | "chats" | "pay" | "profile";
+
+const money = (n: number) => "₦" + (n || 0).toLocaleString("en-NG");
+const digits = (p: string) => { const d = p.replace(/\D/g, ""); return d.startsWith("0") ? "234" + d.slice(1) : d; };
+const fmt = (s: string) => new Date(s).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
+
+// shrink an uploaded photo so it fits in browser storage
+function fileToDataUrl(file: File, max = 900): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onerror = reject;
+    r.onload = () => {
+      const img = new window.Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const s = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", 0.82));
+      };
+      img.src = r.result as string;
+    };
+    r.readAsDataURL(file);
+  });
+}
+
+export default function TailorHome() {
+  const auth = useAuthUser();
+  const store = useStore();
+  const { account } = auth;
+  const [lang, setLang] = useState<Lang>("en");
+  const [tab, setTab] = useState<Tab | null>(null);
+  const [toast, setToast] = useState("");
+  const t = L[lang];
+  const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 2400); };
+
+  useEffect(() => { try { if (localStorage.getItem("arewawear-lang") === "ha") setLang("ha"); } catch {} }, []);
+  const pickLang = (l: Lang) => { setLang(l); try { localStorage.setItem("arewawear-lang", l); } catch {} };
+  useEffect(() => { if (account?.role === "tailor" && store.shopsReady) store.ensureTailor(account); }, [account?.id, store.shopsReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const shop = account ? store.tailors.find(x => x.ownerId === account.id) : undefined;
+
+  const Shell = ({ children }: { children: React.ReactNode }) => (
+    <div className="tw">
+      <header className="tw-top">
+        <a href="/" className="tw-logo"><Image src="/arewawear-logo.png" alt="ArewaWear" width={120} height={40} priority /></a>
+        <div className="tw-top-r">
+          <div className="lang-switch" role="group" aria-label="Language">
+            <button className={lang === "en" ? "on" : ""} onClick={() => pickLang("en")}>EN</button>
+            <button className={lang === "ha" ? "on" : ""} onClick={() => pickLang("ha")}>HA</button>
+          </div>
+          <a className="tw-link" href="/">{t.main}</a>
+          {account && <button className="tw-link" onClick={() => { auth.logout(); }}>{t.signOut}</button>}
+        </div>
+      </header>
+      {children}
+    </div>
+  );
+
+  if (!auth.ready) return <Shell><p className="tw-msg">{t.loading}</p></Shell>;
+  if (!account) return <Shell><div className="tw-msg"><p>{t.needSignIn}</p><a className="primary-btn" href="/">{t.goMain}</a></div></Shell>;
+  if (account.role !== "tailor") return <Shell><div className="tw-msg"><p>{t.notTailor}</p><a className="primary-btn" href="/">{t.goMain}</a></div></Shell>;
+  if (!shop) return <Shell><p className="tw-msg">{t.loading}</p></Shell>;
+
+  const myJobs = store.jobs.filter(j => j.tailor === shop.name);
+  const openCount = myJobs.filter(j => ["new", "cloth received", "cutting", "sewing"].includes(j.status)).length;
+  const chatBy = new Set(store.messages.filter(m => m.tailor === shop.name && m.from === "user").map(m => m.by ?? ""));
+  const cur: Tab = tab ?? (shop.accepting || myJobs.length ? "orders" : "profile");
+  const TABS: { id: Tab; label: string; icon: string; n?: number }[] = [
+    { id: "orders", label: t.orders, icon: "📋", n: openCount }, { id: "work", label: t.work, icon: "📸" },
+    { id: "chats", label: t.chats, icon: "💬", n: chatBy.size }, { id: "pay", label: t.pay, icon: "💳" }, { id: "profile", label: t.profile, icon: "🧵" },
+  ];
+
+  const setupDone = shop.avgDays > 0 && Object.values(shop.prices).every(v => v > 0) && !!(shop.pay?.bankName && shop.pay?.accountNumber || shop.pay?.cashOk);
+
+  return (
+    <Shell>
+      <main className="tw-main">
+        <div className="tw-hero">
+          <div className="tailor-avatar">{shop.initials}</div>
+          <div><h1>{shop.name}</h1><small>{t.title} · {account.username}</small></div>
+          <span className={shop.accepting ? "tw-state on" : "tw-state"}>{shop.accepting ? t.shopOpen : t.closed}</span>
+        </div>
+
+        {!shop.accepting && (
+          <div className="tw-setup">
+            <strong>{t.setupH}</strong>
+            <p>{t.setupP}</p>
+            <ul><li>{t.chk1}</li><li>{t.chk2}</li><li>{t.chk3}</li></ul>
+            <button className="primary-btn" disabled={!setupDone} onClick={() => { store.saveTailorProfile(shop.name, { ...shop, accepting: true }); say(t.saved); }}>{t.openShop}</button>
+          </div>
+        )}
+
+        <nav className="tw-tabs" aria-label="Shop">
+          {TABS.map(x => <button key={x.id} className={cur === x.id ? "on" : ""} onClick={() => setTab(x.id)}><span>{x.icon}</span>{x.label}{x.n ? <b>{x.n}</b> : null}</button>)}
+        </nav>
+
+        {cur === "orders" && <Orders t={t} jobs={myJobs} store={store} />}
+        {cur === "work" && <Work t={t} shop={shop} store={store} say={say} />}
+        {cur === "chats" && <Chats t={t} shop={shop} store={store} />}
+        {cur === "pay" && <Pay t={t} shop={shop} store={store} say={say} />}
+        {cur === "profile" && <Profile t={t} shop={shop} store={store} say={say} />}
+      </main>
+      {toast && <div className="tw-toast">{toast}</div>}
+    </Shell>
+  );
+}
+
+type P = { t: (typeof L)["en"]; store: ReturnType<typeof useStore> };
+
+function Orders({ t, jobs, store }: P & { jobs: ReturnType<typeof useStore>["jobs"] }) {
+  const [open, setOpen] = useState("");
+  const patch = (id: string, p: Partial<{ status: JobStatus; paid: boolean }>) => store.saveJobs(store.jobs.map(j => (j.id === id ? { ...j, ...p } : j)));
+  if (!jobs.length) return <div className="tw-empty">{t.noOrders}</div>;
+  return (
+    <div className="tw-list">
+      {jobs.map(j => (
+        <article className="tw-card" key={j.id}>
+          <div className="tw-card-h" onClick={() => setOpen(open === j.id ? "" : j.id)}>
+            <div><strong>{j.name}</strong><small>{j.id} · {fmt(j.date)}</small></div>
+            <div className="r"><strong>{money(j.total)}</strong><span className={"tw-pill " + j.status.replace(" ", "-")}>{j.status}</span></div>
+          </div>
+          <div className="tw-row"><span>{j.garment}</span><span>{j.delivery === "delivery" ? t.delivery : t.pickup}</span></div>
+          {open === j.id && (
+            <div className="tw-more">
+              {j.notes && <p>“{j.notes}”</p>}
+              <dl>
+                <div><dt>{t.sizes}</dt><dd>{j.tailorMeasures ? t.measureMe : Object.entries(j.measurements).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(" · ") || "—"}</dd></div>
+                <div><dt>{t.payNow}</dt><dd>{money(j.payNow)} ({j.payMethod})</dd></div>
+                {j.address && <div><dt>{t.delivery}</dt><dd>{j.address}</dd></div>}
+              </dl>
+            </div>
+          )}
+          <div className="tw-actions">
+            <select value={j.status} onChange={e => patch(j.id, { status: e.target.value as JobStatus })} aria-label={t.status}>{JOB_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}</select>
+            <label className="tw-check"><input type="checkbox" checked={j.paid} onChange={e => patch(j.id, { paid: e.target.checked })} /> {t.paid}</label>
+            <a className="tw-btn" target="_blank" rel="noreferrer" href={`tel:+${digits(j.phone)}`}>{t.whatsapp}</a>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function Work({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) => void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [img, setImg] = useState("");
+  const [title, setTitle] = useState("");
+  const [price, setPrice] = useState("");
+  const mine = store.posts.filter(p => p.tailor === shop.name);
+  async function pick(e: React.ChangeEvent<HTMLInputElement>) { const f = e.target.files?.[0]; if (f) { try { setImg(await fileToDataUrl(f)); } catch {} } e.target.value = ""; }
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!img) { say(t.needPhoto); return; }
+    if (!title.trim()) { say(t.needTitle); return; }
+    const id = "P-" + Date.now().toString(36).toUpperCase();
+    store.savePosts([{ id, tailor: shop.name, ownerId: shop.ownerId, title: title.trim(), price: Number(price) > 0 ? Number(price) : undefined, image: img, date: new Date().toISOString() }, ...store.posts]);
+    setImg(""); setTitle(""); setPrice(""); say(t.saved);
+  }
+  return (
+    <section>
+      <form className="tw-form" onSubmit={submit}>
+        <h2>{t.workH}</h2><p className="tw-note">{t.workP}</p>
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick} />
+        <button type="button" className={"tw-photo" + (img ? " has" : "")} onClick={() => fileRef.current?.click()}>{img ? <img src={img} alt="" /> : <span>📷 {t.photo}</span>}</button>
+        <label>{t.whatIs}<input value={title} onChange={e => setTitle(e.target.value)} /></label>
+        <label>{t.priceOpt}<input inputMode="numeric" value={price} onChange={e => setPrice(e.target.value.replace(/\D/g, ""))} /></label>
+        <button className="primary-btn">{t.post}</button>
+      </form>
+      {mine.length === 0 ? <div className="tw-empty">{t.noWork}</div> : (
+        <div className="tw-grid">{mine.map(p => (
+          <figure key={p.id}><img src={p.image} alt={p.title} /><figcaption>{p.title}{p.price ? <b> · {money(p.price)}</b> : null}<button onClick={() => store.savePosts(store.posts.filter(x => x.id !== p.id))}>{t.del}</button></figcaption></figure>
+        ))}</div>
+      )}
+    </section>
+  );
+}
+
+function Chats({ t, shop, store }: P & { shop: Tailor }) {
+  const msgs = store.messages.filter(m => m.tailor === shop.name);
+  const people = Array.from(new Set(msgs.map(m => m.by ?? "")));
+  const [sel, setSel] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const who = sel ?? people[0];
+  if (!people.length) return <div className="tw-empty">{t.noChats}</div>;
+  const thread = msgs.filter(m => (m.by ?? "") === who);
+  function send(e: React.FormEvent) {
+    e.preventDefault(); const v = text.trim(); if (!v || who === undefined) return;
+    store.addMessage({ tailor: shop.name, by: who, from: "tailor", text: v }); setText("");
+  }
+  return (
+    <section className="tw-chat">
+      <div className="tw-people">{people.map(p => <button key={p || "guest"} className={p === who ? "on" : ""} onClick={() => setSel(p)}>{p || t.guest}</button>)}</div>
+      <div className="tw-thread">
+        {thread.map(m => <div key={m.id} className={m.from === "tailor" ? "bubble me" : "bubble"}>{m.text}<small>{fmt(m.date)}</small></div>)}
+      </div>
+      <form className="chat-f" onSubmit={send}><input value={text} onChange={e => setText(e.target.value)} placeholder={t.reply} /><button aria-label={t.send}>➤</button></form>
+    </section>
+  );
+}
+
+function Pay({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) => void }) {
+  const [f, setF] = useState<TailorPay>(shop.pay ?? { bankName: "", accountName: "", accountNumber: "", cashOk: true, depositPct: 50 });
+  const [err, setErr] = useState("");
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    const any = f.bankName.trim() || f.accountName.trim() || f.accountNumber.trim();
+    if (any && !(f.bankName.trim() && f.accountName.trim() && f.accountNumber.trim())) { setErr(t.errBank); return; }
+    store.saveTailorProfile(shop.name, { ...shop, pay: { ...f, bankName: f.bankName.trim(), accountName: f.accountName.trim(), accountNumber: f.accountNumber.replace(/\s/g, ""), depositPct: Math.min(100, Math.max(10, Math.round(f.depositPct) || 50)) } });
+    setErr(""); say(t.saved);
+  }
+  return (
+    <form className="tw-form" onSubmit={save}>
+      <h2>{t.payH}</h2><p className="tw-note">{t.payNote}</p>
+      <label>{t.bank}<input value={f.bankName} onChange={e => setF({ ...f, bankName: e.target.value })} placeholder="e.g. GTBank" /></label>
+      <label>{t.accName}<input value={f.accountName} onChange={e => setF({ ...f, accountName: e.target.value })} /></label>
+      <label>{t.accNo}<input inputMode="numeric" value={f.accountNumber} onChange={e => setF({ ...f, accountNumber: e.target.value.replace(/[^\d ]/g, "") })} /></label>
+      <label className="tw-check"><input type="checkbox" checked={f.cashOk} onChange={e => setF({ ...f, cashOk: e.target.checked })} /> {t.cash}</label>
+      <label>{t.dep}<input type="number" min={10} max={100} step={5} value={f.depositPct} onChange={e => setF({ ...f, depositPct: Number(e.target.value) })} /></label>
+      {err && <div className="tw-err">{err}</div>}
+      <button className="primary-btn">{t.save}</button>
+    </form>
+  );
+}
+
+function Profile({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) => void }) {
+  const [f, setF] = useState({ name: shop.name, specialty: shop.specialty, bio: shop.bio ?? "", city: shop.city, address: shop.address, phone: shop.phone, avgDays: String(shop.avgDays), workers: String(shop.workers), queueBase: String(shop.queueBase), accepting: shop.accepting });
+  const [prices, setPrices] = useState<Record<string, string>>(Object.fromEntries(GARMENTS.map(g => [g, String(shop.prices[g] ?? "")])));
+  const [err, setErr] = useState("");
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    const name = f.name.trim(); const days = Number(f.avgDays);
+    if (name.length < 2) { setErr(t.errName); return; }
+    if (!(days >= 1 && days <= 60)) { setErr(t.errDays); return; }
+    if (GARMENTS.some(g => !(Number(prices[g]) > 0))) { setErr(t.errPrice); return; }
+    const next: Tailor = {
+      ...shop, name, initials: name.slice(0, 2).toUpperCase(), specialty: f.specialty.trim(), bio: f.bio.trim(), city: f.city.trim(), address: f.address.trim(), phone: f.phone.trim(),
+      avgDays: Math.round(days), workers: Math.max(1, Math.round(Number(f.workers)) || 1), queueBase: Math.max(0, Math.round(Number(f.queueBase)) || 0), accepting: f.accepting,
+      prices: Object.fromEntries(GARMENTS.map(g => [g, Math.round(Number(prices[g]))])),
+    };
+    if (store.saveTailorProfile(shop.name, next) === "taken") { setErr(t.errTaken); return; }
+    setErr(""); say(t.saved);
+  }
+  const num = (k: "avgDays" | "workers" | "queueBase") => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value.replace(/\D/g, "") });
+  return (
+    <form className="tw-form" onSubmit={save}>
+      <label>{t.shopName}<input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
+      <label>{t.specialty}<input value={f.specialty} onChange={e => setF({ ...f, specialty: e.target.value })} /></label>
+      <label>{t.bio}<textarea rows={3} value={f.bio} onChange={e => setF({ ...f, bio: e.target.value })} /></label>
+      <div className="two"><label>{t.city}<input value={f.city} onChange={e => setF({ ...f, city: e.target.value })} /></label><label>{t.phone}<input type="tel" inputMode="tel" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></label></div>
+      <label>{t.address}<input value={f.address} onChange={e => setF({ ...f, address: e.target.value })} /></label>
+      <h3>{t.days}</h3>
+      <div className="two three">
+        <label>{t.days}<input inputMode="numeric" value={f.avgDays} onChange={num("avgDays")} /></label>
+        <label>{t.workers}<input inputMode="numeric" value={f.workers} onChange={num("workers")} /></label>
+        <label>{t.queue}<input inputMode="numeric" value={f.queueBase} onChange={num("queueBase")} /></label>
+      </div>
+      <h3>{t.prices}</h3>
+      <div className="two">{GARMENTS.map((g, i) => <label key={g}>{t.garments[i]}<input inputMode="numeric" value={prices[g]} onChange={e => setPrices({ ...prices, [g]: e.target.value.replace(/\D/g, "") })} /></label>)}</div>
+      <label className="tw-check"><input type="checkbox" checked={f.accepting} onChange={e => setF({ ...f, accepting: e.target.checked })} /> {t.shopOpen}</label>
+      {err && <div className="tw-err">{err}</div>}
+      <button className="primary-btn">{t.save}</button>
+    </form>
+  );
+}

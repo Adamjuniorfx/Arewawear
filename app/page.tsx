@@ -1,0 +1,575 @@
+"use client";
+
+import Image from "next/image";
+import OrderStatus from "./order-status";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Search, ShoppingBag, MapPin, Star, ArrowRight, ArrowUpRight, Scissors, ShieldCheck, Menu, X,
+  SlidersHorizontal, Heart, CheckCircle2, Sparkles, Shirt, Crown, Truck, Plus, Minus, Trash2, MessageCircle, User, Store, Layers, Phone, Package,
+} from "lucide-react";
+import { dict, type Lang } from "./i18n";
+import { px, useStore, normTailor, tailorQueue, tailorRating, type Product, type Tailor, type TrackStep } from "./store";
+import { TailorPage, ChatSheet, SewWizard } from "./tailor-page";
+import { useAuthUser, fullAddress, type Role } from "./auth";
+import { AuthSheet, type AuthMode } from "./auth-sheet";
+import { go } from "./nav";
+
+type CartLine = { id: number; size: string; qty: number };
+
+const categories = ["All", "Men's wear", "Textiles", "Women's wear", "Caps & accessories"] as const;
+
+const categoryCards = [
+  { key: "Men's wear", icon: Shirt },
+  { key: "Textiles", icon: Layers },
+  { key: "Women's wear", icon: Sparkles },
+  { key: "Caps & accessories", icon: Crown },
+] as const;
+
+export default function Home() {
+  const [lang, setLang] = useState<Lang>("en");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<string>("All");
+  const [modal, setModal] = useState(false);
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [saved, setSaved] = useState<number[]>([]);
+  const emptyForm = { name: "", phone: "", location: "", garment: "", details: "", tailor: "", chest: "", waist: "", shoulder: "", sleeve: "", length: "" };
+  const [form, setForm] = useState(emptyForm);
+  const [lines, setLines] = useState<CartLine[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [ord, setOrd] = useState({ name: "", phone: "", address: "", delivery: "pickup" as "pickup" | "delivery", pay: "transfer" as "transfer" | "cash" });
+  const [ordErr, setOrdErr] = useState("");
+  const [viewing, setViewing] = useState<Product | null>(null);
+  const [size, setSize] = useState("M");
+  const [viewTailor, setViewTailor] = useState<Tailor | null>(null);
+  const [chatTailor, setChatTailor] = useState<Tailor | null>(null);
+  const [sewTailor, setSewTailor] = useState<Tailor | null>(null);
+  const [sort, setSort] = useState(0);
+  const [onlySaved, setOnlySaved] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
+  const [openOrder, setOpenOrder] = useState<string | null>(null);
+  const auth = useAuthUser();
+  const account = auth.account;
+  useEffect(() => { if (account) setOrd(o => ({ ...o, name: o.name || account.username, phone: o.phone || account.phone, address: o.address || fullAddress(account) })); }, [account]);
+  const [authOpen, setAuthOpen] = useState<{ mode: AuthMode; role?: Role } | null>(null);
+  const openAuth = (mode: AuthMode = "signin", role?: Role) => { setMobileMenu(false); setAuthOpen({ mode, role }); };
+  // fill the custom-tailoring form from the signed-in account
+  useEffect(() => { if (account) setForm(f => ({ ...f, name: f.name || account.username, phone: f.phone || account.phone, location: f.location || [account.city, account.state].filter(Boolean).join(", ") || account.address })); }, [account]);
+
+  const t = dict[lang];
+  const store = useStore();
+  const { products: allProducts, tailors, settings, addOrder, addRequest } = store;
+  const closedOwners = new Set(store.stores.filter(x => !x.open).map(x => x.ownerId));
+  const products = allProducts.filter(x => !x.hidden && !(x.ownerId && closedOwners.has(x.ownerId)));
+  // buyers only reach the shop by phone call; everything else happens in the app
+  const supportPhone = settings.whatsapp.replace(/\D/g, "");
+  const trackLabel = (s: TrackStep) => (s.kind === "reached" ? t.trk.reached.replace("{place}", s.place ?? "") : t.trk[s.kind]);
+  const phoneKey = (p: string) => { const d = p.replace(/\D/g, ""); return d.startsWith("0") ? "234" + d.slice(1) : d; };
+  const sellerPhone = (p: Product) => (store.stores.find(x => x.name === p.seller)?.phone ?? "").replace(/\D/g, "");
+  const myOrders = account
+    ? store.orders.filter(o => o.uid ? o.uid === account.id : (!!o.buyerPhone && phoneKey(o.buyerPhone) === phoneKey(account.phone)))
+        .sort((a, b) => b.date.localeCompare(a.date))
+    : [];
+  const openedOrder = openOrder ? myOrders.find(o => o.id === openOrder) : undefined;
+  // buyer confirms they received the order; recorded as a tracking step the seller can also see
+  const confirmDelivery = (id: string) => store.saveOrders(store.orders.map(o => (o.id === id
+    ? { ...o, track: [...(o.track ?? []), { at: new Date().toISOString(), kind: "received" as const }] }
+    : o)));
+
+  // remember the visitor's language
+  useEffect(() => {
+    try {
+      const s = localStorage.getItem("arewawear-lang");
+      if (s === "en" || s === "ha") setLang(s);
+      const c = localStorage.getItem("arewawear-cart"); if (c) setLines(JSON.parse(c));
+      const v = localStorage.getItem("arewawear-saved"); if (v) setSaved(JSON.parse(v));
+    } catch {}
+  }, []);
+  useEffect(() => { try { localStorage.setItem("arewawear-cart", JSON.stringify(lines)); } catch {} }, [lines]);
+  useEffect(() => { try { localStorage.setItem("arewawear-saved", JSON.stringify(saved)); } catch {} }, [saved]);
+  useEffect(() => {
+    document.documentElement.lang = lang === "ha" ? "ha" : "en";
+    try { localStorage.setItem("arewawear-lang", lang); } catch {}
+  }, [lang]);
+
+  const filtered = useMemo(() => {
+    const f = products.filter(p => (category === "All" || p.type === category) && (!onlySaved || saved.includes(p.id)) && (p.name + " " + p.seller + " " + p.location).toLowerCase().includes(query.toLowerCase()));
+    if (sort === 1) f.sort((a, b) => a.price - b.price);
+    if (sort === 2) f.sort((a, b) => b.price - a.price);
+    return f;
+  }, [category, query, sort, onlySaved, saved]);
+
+  const cartCount = lines.reduce((n, l) => n + l.qty, 0);
+  const cartItems = lines.map(l => ({ ...l, p: allProducts.find(x => x.id === l.id)! })).filter(l => l.p);
+  const subtotal = cartItems.reduce((n, l) => n + l.p.price * l.qty, 0);
+
+  function addToCart(p: Product, sz: string, openBag = true) {
+    setLines(ls => {
+      const i = ls.findIndex(l => l.id === p.id && l.size === sz);
+      if (i >= 0) return ls.map((l, k) => (k === i ? { ...l, qty: l.qty + 1 } : l));
+      return [...ls, { id: p.id, size: sz, qty: 1 }];
+    });
+    setNotice(fill(t.nAdded, p.name));
+    setViewing(null);
+    setCartOpen(openBag);
+  }
+  const changeQty = (id: number, sz: string, d: number) =>
+    setLines(ls => ls.map(l => (l.id === id && l.size === sz ? { ...l, qty: l.qty + d } : l)).filter(l => l.qty > 0));
+  const removeLine = (id: number, sz: string) => setLines(ls => ls.filter(l => !(l.id === id && l.size === sz)));
+  const toggleSave = (id: number) => setSaved(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]));
+
+  function placeOrder(e: React.FormEvent) {
+    e.preventDefault();
+    if (ord.name.trim().length < 2) { setOrdErr(t.ordNeedName); return; }
+    if (ord.phone.replace(/\D/g, "").length < 8) { setOrdErr(t.ordNeedPhone); return; }
+    if (ord.delivery === "delivery" && ord.address.trim().length < 5) { setOrdErr(t.ordNeedAddr); return; }
+    setOrdErr("");
+    const fee = ord.delivery === "delivery" ? settings.deliveryFee : 0;
+    const total = subtotal + fee;
+    addOrder({ items: cartItems.map(l => ({ name: l.p.name, size: l.size, qty: l.qty, price: l.p.price, seller: l.p.seller, pid: l.p.id })), total, by: ord.name.trim(), buyerPhone: ord.phone.trim(), buyerAddress: ord.delivery === "delivery" ? ord.address.trim() : t.ordPickup, delivery: ord.delivery, payMethod: ord.pay, fee });
+    setLines([]);
+    setOrd({ ...ord, address: "" });
+    setCartOpen(false);
+    setNotice(t.ordPlaced);
+  }
+
+  const money = (n: number) => "₦" + n.toLocaleString("en-NG");
+  const fill = (s: string, name: string) => s.replace("{name}", name);
+
+  function submitRequest(e: React.FormEvent) {
+    e.preventDefault();
+    addRequest({ name: form.name, phone: form.phone, location: form.location, garment: form.garment, tailor: form.tailor, measurements: [form.chest, form.waist, form.shoulder, form.sleeve, form.length].some(Boolean) ? `${t.mChest}: ${form.chest}, ${t.mWaist}: ${form.waist}, ${t.mShoulder}: ${form.shoulder}, ${t.mSleeve}: ${form.sleeve}, ${t.mLength}: ${form.length}` : "", details: form.details });
+    setNotice(t.nRequest);
+    setModal(false);
+    setForm(emptyForm);
+  }
+
+  function goShop(cat?: string) {
+    if (cat) setCategory(cat);
+    document.getElementById("shop")?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  const Logo = ({ className = "" }: { className?: string }) => (
+    <a className={"brand " + className} href="#" aria-label="ArewaWear home">
+      <Image src="/arewawear-logo.png" alt="ArewaWear — Shop the North. Your way." width={1340} height={833} priority />
+    </a>
+  );
+
+  const benefitIcons = [ShieldCheck, Scissors, MapPin, CheckCircle2];
+
+  return (
+    <main>
+      <div className="topline"><Truck size={14} /> {(lang === "ha" ? settings.announcementHa : settings.announcementEn) || t.topline}</div>
+
+      <header className="header">
+        <Logo />
+        <div className="header-actions">
+          <div className="lang-switch" role="group" aria-label="Language">
+            <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")}>EN</button>
+            <button className={lang === "ha" ? "on" : ""} onClick={() => setLang("ha")}>HA</button>
+          </div>
+          <button className="icon-btn cart" aria-label="Shopping bag" onClick={() => setCartOpen(true)}><ShoppingBag size={20} /><span>{cartCount}</span></button>
+          <button className="icon-btn acct-btn" aria-label={account ? t.auProfile : t.auSignIn} onClick={() => openAuth(account ? "profile" : "signin")}><User size={20} />{account && <i className="acct-dot" />}</button>
+          {account
+            ? <button className="login-btn me" onClick={() => openAuth("profile")} aria-label={t.auProfile}><User size={16} /> {account.username}</button>
+            : <button className="login-btn" onClick={() => openAuth("signin")}>{t.signIn}</button>}
+          <button className="menu-btn" onClick={() => setMobileMenu(true)} aria-label="Open menu"><Menu size={20} /></button>
+        </div>
+      </header>
+
+      {/* HAMBURGER DRAWER */}
+      <div className={mobileMenu ? "drawer-backdrop show" : "drawer-backdrop"} onClick={() => setMobileMenu(false)} />
+      <aside className={mobileMenu ? "drawer open" : "drawer"} aria-hidden={!mobileMenu}>
+        <div className="drawer-head">
+          <Logo />
+          <button className="menu-btn" onClick={() => setMobileMenu(false)} aria-label="Close menu"><X size={20} /></button>
+        </div>
+
+        <div className="drawer-group">
+          {account?.role === "seller" && <button className="drawer-link acct" onClick={() => { setMobileMenu(false); go("/seller/"); }}><Store size={18} /> {t.auOpenStore} <ArrowRight size={15} /></button>}
+          {account?.role === "tailor" && <button className="drawer-link acct" onClick={() => { setMobileMenu(false); go("/tailor/"); }}><Scissors size={18} /> {t.auOpenShop} <ArrowRight size={15} /></button>}
+          <button className="drawer-link acct" onClick={() => openAuth(account ? "profile" : "signup")}><User size={18} /> {account ? t.auHi.replace("{name}", account.username) : t.auCreate + " / " + t.auSignIn} <ArrowRight size={15} /></button>
+          {account && <button className="drawer-link acct" onClick={() => { setMobileMenu(false); setOpenOrder(null); setOrdersOpen(true); }}><Package size={18} /> {t.myOrders} <ArrowRight size={15} /></button>}
+        </div>
+
+        <div className="drawer-group">
+          <div className="drawer-title"><Shirt size={15} /> {t.clothing}</div>
+          {categoryCards.map(c => (
+            <button key={c.key} className="drawer-link" onClick={() => { setMobileMenu(false); goShop(c.key); }}>
+              <c.icon size={18} /> {t.cats[c.key]} <ArrowRight size={15} />
+            </button>
+          ))}
+          <button className="drawer-link" onClick={() => { setMobileMenu(false); setModal(true); }}>
+            <Scissors size={18} /> {t.customTailoring} <ArrowRight size={15} />
+          </button>
+        </div>
+
+        <div className="drawer-group">
+          <div className="drawer-title"><ShoppingBag size={15} /> {t.shop}</div>
+          <a className="drawer-link" href="#shop" onClick={() => { setCategory("All"); setQuery(""); setMobileMenu(false); }}><ShoppingBag size={18} /> {t.allProducts} <ArrowRight size={15} /></a>
+          <a className="drawer-link" href="#tailors" onClick={() => setMobileMenu(false)}><MapPin size={18} /> {t.findTailor} <ArrowRight size={15} /></a>
+          <a className="drawer-link" href="#how" onClick={() => setMobileMenu(false)}><CheckCircle2 size={18} /> {t.how} <ArrowRight size={15} /></a>
+          <a className="drawer-link" href="#sell" onClick={() => setMobileMenu(false)}><ShieldCheck size={18} /> {t.becomeSeller} <ArrowRight size={15} /></a>
+        </div>
+
+        <div className="lang-switch lang-drawer" role="group" aria-label="Language">
+          <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")}>English</button>
+          <button className={lang === "ha" ? "on" : ""} onClick={() => setLang("ha")}>Hausa</button>
+        </div>
+
+        <button className="primary-btn full" onClick={() => { setMobileMenu(false); setNotice(t.nSignIn); }}>{t.signIn}</button>
+      </aside>
+
+      {/* HERO */}
+      <section className="hero">
+        <div className="hero-bg" aria-hidden="true" />
+        <div className="hero-copy">
+          <div className="eyebrow"><span /> {t.heroEyebrow}</div>
+          <h1 className="hero-title" key={lang} aria-label={t.h1Label}>
+            <span className="line" aria-hidden="true">
+              {t.h1[0].map((w, i) => <span className="word" key={w} style={{ animationDelay: `${0.15 + i * 0.15}s` }}>{w}</span>)}
+            </span>
+            <span className="line" aria-hidden="true">
+              <em className="shine">
+                {t.h1[1].map((w, i) => <span className="word" key={w} style={{ animationDelay: `${0.5 + i * 0.15}s` }}>{w}</span>)}
+              </em>
+              <svg className="underline" viewBox="0 0 300 14" preserveAspectRatio="none"><path d="M3 9 C 70 2, 140 2, 297 8" /></svg>
+            </span>
+          </h1>
+          <p>{t.heroP}</p>
+
+          <form className="hero-search" onSubmit={e => { e.preventDefault(); goShop(); }}>
+            <Search size={19} />
+            <input value={query} onChange={e => setQuery(e.target.value)} placeholder={t.heroSearchPh} aria-label={t.search} />
+            <button type="submit" className="primary-btn">{t.search}</button>
+          </form>
+
+          <div className="hero-actions">
+            <button className="text-btn" onClick={() => setModal(true)}><span className="text-btn-icon"><Scissors size={15} /></span> {t.orderCustom}</button>
+            <div className="hero-trust">
+              <div className="avatars"><b>MK</b><b>ZA</b><b>AT</b></div>
+              <span><strong>{t.trust1}</strong><br />{t.trust2}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="hero-visual">
+          <div className="hero-photo">
+            <img src={px(32810664, 1200)} alt="Man in traditional Hausa attire, Katsina" />
+          </div>
+          <div className="floating-note">
+            <span className="note-icon"><Scissors size={18} /></span>
+            <span><strong>{t.madeToMeasure}</strong><small>{t.yourFit}</small></span>
+          </div>
+          <div className="floating-rating">
+            <Star size={16} fill="currentColor" /> <strong>4.9</strong> <small>{t.topRated}</small>
+          </div>
+          <div className="photo-caption">THE AREWA EDIT <span>01 / 04</span></div>
+        </div>
+      </section>
+
+      {/* BENEFITS */}
+      <section className="benefits">
+        {t.benefits.map(([title, sub], i) => {
+          const Icon = benefitIcons[i];
+          return <div key={title}><span className="b-icon"><Icon /></span><span><strong>{title}</strong><small>{sub}</small></span></div>;
+        })}
+      </section>
+
+      {/* CATEGORIES */}
+      <section className="section cat-section">
+        <div className="cat-grid">
+          {categoryCards.map(c => (
+            <button key={c.key} className="cat-card" onClick={() => goShop(c.key)}>
+              <span className="cat-icon"><c.icon size={22} /></span>
+              <span className="cat-text"><strong>{t.cats[c.key]}</strong><small>{t.catNotes[c.key]}</small></span>
+              <ArrowUpRight size={20} className="cat-arrow" />
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* SHOP */}
+      <section className="section shop-section" id="shop">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow"><span /> {t.marketEyebrow}</div>
+            <h2>{t.marketH2[0]} <em>{t.marketH2[1]}</em></h2>
+            <p>{t.marketP}</p>
+          </div>
+          <a href="#shop" className="under-link" onClick={() => { setCategory("All"); setQuery(""); }}>{t.exploreAll} <ArrowRight size={16} /></a>
+        </div>
+
+        <div className="toolbar">
+          <div className="searchbox"><Search size={18} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t.searchPh} /></div>
+          <div className="filters"><SlidersHorizontal size={17} />{categories.map(c => <button key={c} className={category === c ? "filter active" : "filter"} onClick={() => setCategory(c)}>{t.cats[c]}</button>)}
+            <button className={onlySaved ? "filter active" : "filter"} onClick={() => setOnlySaved(!onlySaved)}><Heart size={12} fill={onlySaved ? "currentColor" : "none"} /> {t.savedChip} ({saved.length})</button>
+          </div>
+        </div>
+        <div className="sortbar"><label>{t.sortBy} <select value={sort} onChange={e => setSort(Number(e.target.value))}>{t.sortOpts.map((o, i) => <option key={o} value={i}>{o}</option>)}</select></label></div>
+
+        <div className="product-grid">
+          {filtered.map(p => (
+            <article className="product-card" key={p.id}>
+              <div className="product-image" onClick={() => { setViewing(p); setSize(p.sizes && !p.sizes.includes("M") ? p.sizes[0] : "M"); }} style={{ cursor: "pointer" }}>
+                <img src={p.image} alt={p.name} />
+                <span className="product-tag">{p.soldOut ? t.tpSoldOut : (t.tags[p.tag as keyof typeof t.tags] ?? p.tag)}</span>
+                <button className={saved.includes(p.id) ? "save-btn saved" : "save-btn"} aria-label="Save item" onClick={e => { e.stopPropagation(); toggleSave(p.id); }}>
+                  <Heart size={17} fill={saved.includes(p.id) ? "currentColor" : "none"} />
+                </button>
+              </div>
+              <div className="product-info">
+                <div className="product-meta"><span>{t.cats[p.type as keyof typeof t.cats]}</span><span><MapPin size={12} /> {p.location}</span></div>
+                <h3 onClick={() => { setViewing(p); setSize(p.sizes && !p.sizes.includes("M") ? p.sizes[0] : "M"); }} style={{ cursor: "pointer" }}>{p.name}</h3>
+                <div className="seller-line">{t.by} {p.seller}</div>
+                <div className="product-bottom">
+                  <strong>{money(p.price)}</strong>
+                  <button onClick={() => { setViewing(p); setSize(p.sizes && !p.sizes.includes("M") ? p.sizes[0] : "M"); }}>{t.addBag} <span>+</span></button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+        {filtered.length === 0 && <div className="empty">{onlySaved && saved.length === 0 ? t.savedEmpty : t.empty}</div>}
+      </section>
+
+      {/* TAILORS */}
+      <section className="tailor-section" id="tailors">
+        <div className="tailor-inner">
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow"><span /> {t.tailorsEyebrow}</div>
+              <h2>{t.tailorsH2[0]} <em>{t.tailorsH2[1]}</em></h2>
+              <p>{t.tailorsP}</p>
+            </div>
+            <a href="#tailors" className="under-link">{t.viewAllTailors} <ArrowRight size={16} /></a>
+          </div>
+          <div className="tailor-grid">
+            {tailors.map(tl => (
+              <article className="tailor-card" key={tl.name}>
+                <div className="tailor-top">
+                  <div className="tailor-avatar">{tl.initials}</div>
+                  <span className={tl.accepting ? "verified" : "verified busy"}><ShieldCheck size={14} /> {tl.accepting ? t.tpAccepting : t.tpBusy}</span>
+                </div>
+                <h3>{tl.name}</h3>
+                <div className="tailor-location"><MapPin size={14} />{tl.city}</div>
+                <div className="tailor-specialty">{tl.specialty}</div>
+                <div className="tailor-stats">
+                  {tailorRating(tl, store.reviews).avg > 0 ? <span><Star size={14} fill="currentColor" /> {tailorRating(tl, store.reviews).avg.toFixed(1)} <small>({tailorRating(tl, store.reviews).count || tl.jobs})</small></span> : <span>{t.tpNew}</span>}
+                  <span>{tailorQueue(tl, store.jobs)} {t.tpClothes} · {tl.avgDays} {t.tpDays}</span>
+                </div>
+                <button className="outline-btn" onClick={() => setViewTailor(tl)}>{t.viewProfile} <ArrowRight size={15} /></button>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* CUSTOM BANNER */}
+      <section className="custom-banner">
+        <div className="banner-copy">
+          <div className="eyebrow light"><span /> {t.bannerEyebrow}</div>
+          <h2>{t.bannerH2[0]} <em>{t.bannerH2[1]}</em></h2>
+          <p>{t.bannerP}</p>
+          <button className="lime-btn" onClick={() => setModal(true)}>{t.bannerBtn} <ArrowRight size={16} /></button>
+        </div>
+        <div className="banner-art" aria-hidden="true">
+          <div className="thread-circle"><Scissors size={46} strokeWidth={1.5} /></div>
+          <span>{t.bannerArt[0]}<br />{t.bannerArt[1]}</span>
+        </div>
+      </section>
+
+      {/* HOW IT WORKS */}
+      <section className="how-section" id="how">
+        <div className="eyebrow"><span /> {t.howEyebrow}</div>
+        <h2>{t.howH2[0]} <em>{t.howH2[1]}</em></h2>
+        <div className="steps">
+          {t.steps.map(([h, p], i) => <div key={h}><b>0{i + 1}</b><h3>{h}</h3><p>{p}</p></div>)}
+        </div>
+      </section>
+
+      {/* SELLER CTA */}
+      <section className="seller-cta" id="sell">
+        <div>
+          <div className="eyebrow"><span /> {t.sellerEyebrow}</div>
+          <h2>{t.sellerH2[0]} <em>{t.sellerH2[1]}</em></h2>
+          <p>{t.sellerP}</p>
+        </div>
+        <button className="primary-btn" onClick={() => account?.role === "seller" ? go("/seller/") : openAuth(account ? "profile" : "signup", "seller")}>{account?.role === "seller" ? t.auOpenStore : t.startSelling} <ArrowRight size={17} /></button>
+      </section>
+
+      {/* FOOTER */}
+      <footer>
+        <div className="footer-top">
+          <Logo className="footer-brand" />
+          <p>{t.footerLine}</p>
+          <p className="support-line"><Phone size={14} /> {t.supportLine} <a href={`tel:+${supportPhone}`}>+{supportPhone}</a></p>
+          <div className="footer-links">
+            <a href="#shop">{t.shop.charAt(0) + t.shop.slice(1).toLowerCase()}</a><a href="#tailors">{t.findTailor}</a><a href="#how">{t.how}</a><a href="#sell">{t.becomeSeller}</a><a href="/admin/">Admin</a>
+          </div>
+        </div>
+        <div className="footer-bottom">{t.footerCopy} · {t.photos}</div>
+      </footer>
+
+      {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss">×</button></div>}
+
+      {modal && (
+        <div className="modal-backdrop" onClick={() => setModal(false)}>
+          <form className="request-modal" onClick={e => e.stopPropagation()} onSubmit={submitRequest}>
+            <button type="button" className="modal-close" onClick={() => setModal(false)} aria-label="Close"><X /></button>
+            <div className="eyebrow"><span /> {t.mEyebrow}</div>
+            <h2>{t.mH2}</h2>
+            <p>{t.mP}</p>
+            <label>{t.mName}<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder={t.mNamePh} /></label>
+            <label>{t.mPhone}<input required value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="+234..." /></label>
+            <label>{t.mLoc}<input required value={form.location} onChange={e => setForm({ ...form, location: e.target.value })} placeholder={t.mLocPh} /></label>
+            <label>{t.mGarment}
+              <select required value={form.garment} onChange={e => setForm({ ...form, garment: e.target.value })}>
+                <option value="">{t.mOpts[0]}</option>
+                {t.mOpts.slice(1).map(o => <option key={o}>{o}</option>)}
+              </select>
+            </label>
+            <label>{t.mTailor}
+              <select value={form.tailor} onChange={e => setForm({ ...form, tailor: e.target.value })}>
+                <option value="">—</option>
+                {tailors.map(x => <option key={x.name}>{x.name}</option>)}
+              </select>
+            </label>
+            <fieldset className="measure">
+              <legend>{t.mMeasure}</legend>
+              {(["chest", "waist", "shoulder", "sleeve", "length"] as const).map(k => (
+                <label key={k}>{t[("m" + k[0].toUpperCase() + k.slice(1)) as "mChest"]}<input inputMode="decimal" value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} placeholder="0" /></label>
+              ))}
+            </fieldset>
+            <label>{t.mDetails}<textarea value={form.details} onChange={e => setForm({ ...form, details: e.target.value })} placeholder={t.mDetailsPh} /></label>
+            <button className="primary-btn full" type="submit">{t.mSubmit} <ArrowRight size={16} /></button>
+          </form>
+        </div>
+      )}
+
+      {/* CART DRAWER */}
+      <div className={cartOpen ? "drawer-backdrop show" : "drawer-backdrop"} onClick={() => setCartOpen(false)} />
+      <aside className={cartOpen ? "drawer cart-drawer open" : "drawer cart-drawer"} aria-hidden={!cartOpen}>
+        <div className="drawer-head">
+          <h3 className="cart-title"><ShoppingBag size={20} /> {t.cartTitle} ({cartCount})</h3>
+          <button className="menu-btn" onClick={() => setCartOpen(false)} aria-label="Close"><X size={20} /></button>
+        </div>
+        <div className="cart-list">
+          {cartItems.length === 0 && <div className="empty">{t.cartEmpty}</div>}
+          {cartItems.map(l => (
+            <div className="cart-line" key={l.id + l.size}>
+              <img src={l.p.image} alt={l.p.name} />
+              <div className="cart-info">
+                <strong>{l.p.name}</strong>
+                <small>{t.size} {l.size} · {l.p.seller}</small>
+                <div className="qty">
+                  <button onClick={() => changeQty(l.id, l.size, -1)} aria-label="-"><Minus size={14} /></button>
+                  <span>{l.qty}</span>
+                  <button onClick={() => changeQty(l.id, l.size, 1)} aria-label="+"><Plus size={14} /></button>
+                </div>
+              </div>
+              <div className="cart-right">
+                <strong>{money(l.p.price * l.qty)}</strong>
+                <button className="rm" onClick={() => removeLine(l.id, l.size)} aria-label={t.remove}><Trash2 size={16} /></button>
+              </div>
+            </div>
+          ))}
+        </div>
+        {cartItems.length > 0 && (
+          <div className="cart-foot">
+            <div className="subtotal"><span>{t.subtotal}</span><strong>{money(subtotal)}</strong></div>
+            <form className="order-form" onSubmit={placeOrder}>
+              <h4>{t.ordH}</h4>
+              <input value={ord.name} onChange={e => setOrd({ ...ord, name: e.target.value })} placeholder={t.ordName} />
+              <input type="tel" inputMode="tel" value={ord.phone} onChange={e => setOrd({ ...ord, phone: e.target.value })} placeholder={t.ordPhone} />
+              <div className="order-opts">
+                <label><input type="radio" name="dl" checked={ord.delivery === "pickup"} onChange={() => setOrd({ ...ord, delivery: "pickup" })} /> {t.ordPickup}</label>
+                <label><input type="radio" name="dl" checked={ord.delivery === "delivery"} onChange={() => setOrd({ ...ord, delivery: "delivery" })} /> {t.ordDeliver}</label>
+              </div>
+              {ord.delivery === "delivery" && <>
+                <textarea rows={2} value={ord.address} onChange={e => setOrd({ ...ord, address: e.target.value })} placeholder={t.ordAddr} />
+                <small className="order-fee">{t.ordFee} {money(settings.deliveryFee)}</small>
+              </>}
+              <div className="order-opts">
+                <label><input type="radio" name="pm" checked={ord.pay === "transfer"} onChange={() => setOrd({ ...ord, pay: "transfer" })} /> {t.ordTransfer}</label>
+                <label><input type="radio" name="pm" checked={ord.pay === "cash"} onChange={() => setOrd({ ...ord, pay: "cash" })} /> {t.ordCash}</label>
+              </div>
+              {ordErr && <div className="order-err">{ordErr}</div>}
+              <div className="subtotal"><span>{t.ordTotal}</span><strong>{money(subtotal + (ord.delivery === "delivery" ? settings.deliveryFee : 0))}</strong></div>
+              <button className="primary-btn full" type="submit">{t.ordPlace}</button>
+            </form>
+            <button className="text-btn center" onClick={() => setCartOpen(false)}>{t.continueShop}</button>
+          </div>
+        )}
+      </aside>
+
+      {/* PRODUCT DETAIL */}
+      {viewing && (
+        <div className="modal-backdrop" onClick={() => setViewing(null)}>
+          <div className="request-modal product-modal" onClick={e => e.stopPropagation()}>
+            <button type="button" className="modal-close" onClick={() => setViewing(null)} aria-label="Close"><X /></button>
+            <div className="pm-image"><img src={viewing.image} alt={viewing.name} /><span className="product-tag">{t.tags[viewing.tag as keyof typeof t.tags] ?? viewing.tag}</span></div>
+            <div className="pm-info">
+              <div className="product-meta"><span>{t.cats[viewing.type as keyof typeof t.cats]}</span><span><MapPin size={12} /> {viewing.location}</span></div>
+              <h2>{viewing.name}</h2>
+              <div className="seller-line">{t.by} {viewing.seller}</div>
+              <div className="pm-price">{money(viewing.price)}</div>
+              <p className="pm-desc">{viewing.desc || t.itemDesc.replace("{seller}", viewing.seller).replace("{location}", viewing.location)}</p>
+              <div className="pm-label">{t.chooseSize}</div>
+              <div className="size-row">{(viewing.sizes ?? t.sizes).map(s => <button key={s} className={size === s ? "size on" : "size"} onClick={() => setSize(s)}>{s}</button>)}</div>
+              {viewing.soldOut
+                ? <button className="primary-btn full" disabled style={{ opacity: .5 }}>{t.tpSoldOut}</button>
+                : <>
+                  <button className="primary-btn full" onClick={() => addToCart(viewing, size)}>{t.buyNow} <ShoppingBag size={16} /></button>
+                  <button className="outline-btn full" onClick={() => addToCart(viewing, size, false)}>{t.addBag}</button>
+                </>}
+              {viewing.ownerId && <button className="outline-btn full" onClick={() => { const v = viewing; setViewing(null); setChatTailor(normTailor({ name: v.seller, city: v.location, phone: store.stores.find(x => x.name === v.seller)?.phone ?? "", initials: v.seller.slice(0, 2).toUpperCase() })); }}><MessageCircle size={17} /> {t.pmChatSeller}</button>}
+              {sellerPhone(viewing) && <a className="outline-btn full" href={`tel:+${sellerPhone(viewing)}`}><Phone size={17} /> {t.callSeller}</a>}
+              <button className={saved.includes(viewing.id) ? "text-btn center saved-txt" : "text-btn center"} onClick={() => toggleSave(viewing.id)}><Heart size={15} fill={saved.includes(viewing.id) ? "currentColor" : "none"} /> {t.savedChip}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAILOR PAGE, CHAT, SEWING ORDER */}
+      {viewTailor && !sewTailor && <TailorPage t={t} account={account} tailor={viewTailor} store={store} onClose={() => setViewTailor(null)} onChat={() => setChatTailor(viewTailor)} onSew={() => setSewTailor(viewTailor)} />}
+      {sewTailor && <SewWizard t={t} account={account} tailor={sewTailor} store={store} onBack={() => setSewTailor(null)} onClose={() => { setSewTailor(null); setViewTailor(null); }} onChat={() => setChatTailor(sewTailor)} />}
+      {authOpen && <AuthSheet t={t} auth={auth} mode={authOpen.mode} presetRole={authOpen.role} onClose={() => setAuthOpen(null)} onOpenShop={r => { setAuthOpen(null); go(r === "seller" ? "/seller/" : "/tailor/"); }} />}
+      {chatTailor && <ChatSheet t={t} account={account} tailor={chatTailor} store={store} onClose={() => setChatTailor(null)} />}
+
+      {/* SUPPORT CALL BUTTON */}
+      <a className="wa-float" href={`tel:+${supportPhone}`} aria-label={t.callSupport}><Phone size={24} /></a>
+
+      {/* MY ORDERS */}
+      {ordersOpen && account && (
+        <div className="modal-backdrop" onClick={() => setOrdersOpen(false)}>
+          <div className="request-modal" onClick={e => e.stopPropagation()}>
+            <button type="button" className="modal-close" onClick={() => setOrdersOpen(false)} aria-label="Close"><X /></button>
+            {openedOrder ? (
+              <OrderStatus
+                order={openedOrder}
+                L={{ back: t.osBack, title: t.osTitle, invoice: t.osInvoice, placed: t.osPlaced, delivered: t.osDelivered, notYet: t.osNotYet, tracking: t.osTracking, confirm: t.osConfirm, confirmed: t.osConfirmed, waitConfirm: t.osWait, step: trackLabel }}
+                money={money}
+                onBack={() => setOpenOrder(null)}
+                onConfirm={() => confirmDelivery(openedOrder.id)}
+              />
+            ) : (
+              <>
+                <div className="eyebrow"><span /> {t.myOrders}</div>
+                {myOrders.length === 0 && <p>{t.noMyOrders}</p>}
+                {myOrders.map(o => (
+                  <div key={o.id} className="my-order">
+                    <div className="mo-head"><strong>{new Date(o.date).toLocaleDateString("en-NG")}</strong><span className={"mo-status " + o.status}>{t.orderStatus[o.status]}</span></div>
+                    {o.items.map((it, i) => <small key={i}>{it.name} · {t.size} {it.size} × {it.qty}</small>)}
+                    <div className="mo-total">{t.ordTotal} {money(o.total)}</div>
+                    <button type="button" className="outline-btn full" onClick={() => setOpenOrder(o.id)}>{t.osView}</button>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

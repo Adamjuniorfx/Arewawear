@@ -1,0 +1,78 @@
+.tw { min-height: 100vh; background: #f6f9f4; padding-bottom: 60px; }
+.tw-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20; }
+.tw-logo img { height: 34px; width: auto; }
+.tw-top-r { display: flex; align-items: center; gap: 8px; }
+.tw-link { background: var(--mint); border: 0; color: var(--g700); font-weight: 700; font-size: 12px; padding: 8px 12px; border-radius: 999px; cursor: pointer; text-decoration: none; }
+.tw-main { max-width: 760px; margin: 0 auto; padding: 18px 16px; display: grid; gap: 16px; }
+.tw-msg { max-width: 360px; margin: 80px auto; text-align: center; display: grid; gap: 16px; color: var(--muted); padding: 0 20px; }
+.tw-hero { display: flex; align-items: center; gap: 14px; background: linear-gradient(135deg, var(--g800), var(--g700)); color: #fff; padding: 18px; border-radius: 24px; flex-wrap: wrap; }
+.tw-hero h1 { font-size: 22px; margin: 0; } .tw-hero small { opacity: .8; display: block; margin-top: 2px; }
+.tw-hero .tailor-avatar { width: 56px; height: 56px; border-radius: 18px; font-size: 18px; background: rgba(255,255,255,.18); color: #fff; }
+.tw-state { margin-left: auto; font-size: 12px; font-weight: 700; background: rgba(255,255,255,.15); padding: 6px 12px; border-radius: 999px; }
+.tw-state.on { background: var(--lime); }
+.tw-setup { background: #fffbea; border: 1px solid #f1e4a6; border-radius: 20px; padding: 18px; display: grid; gap: 8px; }
+.tw-setup p { margin: 0; font-size: 14px; color: #6b5d1a; } .tw-setup ul { margin: 0; padding-left: 20px; font-size: 14px; color: #6b5d1a; display: grid; gap: 4px; }
+.tw-setup .primary-btn { margin-top: 6px; } .tw-setup .primary-btn:disabled { opacity: .5; cursor: not-allowed; }
+.tw-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.tw-tabs button { flex: 1; min-width: 78px; border: 1.5px solid var(--line); background: #fff; border-radius: 16px; padding: 10px 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: grid; justify-items: center; gap: 4px; position: relative; color: #3f5245; }
+.tw-tabs button span { font-size: 18px; }
+.tw-tabs button.on { background: var(--g700); border-color: var(--g700); color: #fff; }
+.tw-tabs b { position: absolute; top: 4px; right: 6px; background: #e8590c; color: #fff; border-radius: 999px; font-size: 10px; padding: 1px 6px; }
+.tw-empty { background: #fff; border: 1px dashed var(--line); border-radius: 20px; padding: 36px 20px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.tw-list { display: grid; gap: 12px; }
+.tw-card { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 16px; display: grid; gap: 10px; }
+.tw-card-h { display: flex; justify-content: space-between; gap: 12px; cursor: pointer; }
+.tw-card-h small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+.tw-card-h .r { text-align: right; display: grid; gap: 4px; justify-items: end; }
+.tw-row { display: flex; justify-content: space-between; font-size: 13px; color: #3f5245; }
+.tw-pill { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--lime-soft); color: var(--g800); }
+.tw-pill.cancelled { background: #fdecec; color: #a32323; } .tw-pill.ready, .tw-pill.delivered { background: var(--g700); color: #fff; }
+.tw-more { background: var(--mint); border-radius: 14px; padding: 12px; font-size: 13px; } .tw-more p { margin: 0 0 8px; font-style: italic; }
+.tw-more dl { margin: 0; display: grid; gap: 6px; } .tw-more dl div { display: flex; gap: 10px; justify-content: space-between; } .tw-more dt { color: var(--muted); } .tw-more dd { margin: 0; text-align: right; font-weight: 600; }
+.tw-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.tw-actions select { flex: 1; min-width: 120px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; font: inherit; font-size: 13px; background: #fff; }
+.tw-btn { background: #25d366; color: #fff; font-weight: 700; font-size: 13px; padding: 10px 16px; border-radius: 999px; text-decoration: none; }
+.tw-check { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; font-size: 13px !important; font-weight: 600 !important; }
+.tw-check input { width: auto !important; }
+.tw-form { background: #fff; border: 1px solid var(--line); border-radius: 22px; padding: 20px; display: grid; gap: 14px; }
+.tw-form h2 { font-size: 20px; margin: 0; } .tw-form h3 { font-size: 13px; margin: 6px 0 0; color: var(--g500); text-transform: uppercase; letter-spacing: .05em; }
+.tw-note { margin: -6px 0 0; font-size: 13px; color: var(--muted); }
+.tw-form label { display: grid; gap: 6px; font-size: 12px; font-weight: 700; color: #3f5245; }
+.tw-form input:not([type=checkbox]):not([type=file]), .tw-form textarea { padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; font: inherit; font-size: 14px; outline: none; width: 100%; background: #fff; }
+.tw-form input:focus, .tw-form textarea:focus { border-color: var(--g500); box-shadow: 0 0 0 3px rgba(90,160,18,.15); }
+.tw-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .tw-form .two.three { grid-template-columns: repeat(3, 1fr); }
+.tw-err { background: #fdecec; color: #a32323; border-radius: 12px; padding: 11px 14px; font-size: 13px; font-weight: 600; }
+.tw-photo { border: 2px dashed var(--line); background: var(--mint); border-radius: 18px; min-height: 140px; display: grid; place-items: center; cursor: pointer; overflow: hidden; padding: 0; color: var(--g700); font-weight: 700; }
+.tw-photo.has { border-style: solid; } .tw-photo img { width: 100%; max-height: 320px; object-fit: cover; display: block; }
+.tw-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 14px; }
+.tw-grid figure { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.tw-grid img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block; }
+.tw-grid figcaption { padding: 10px 12px; font-size: 13px; font-weight: 600; display: grid; gap: 6px; } .tw-grid figcaption b { color: var(--g700); }
+.tw-grid figcaption button { justify-self: start; border: 0; background: #fdecec; color: #a32323; border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.tw-chat { background: #fff; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; display: grid; }
+.tw-people { display: flex; gap: 6px; padding: 10px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.tw-people button { border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.tw-people button.on { background: var(--g700); border-color: var(--g700); color: #fff; }
+.tw-thread { padding: 14px; display: flex; flex-direction: column; gap: 10px; min-height: 220px; max-height: 50vh; overflow-y: auto; background: #f7faf4; }
+.tw-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--g900); color: #fff; padding: 12px 20px; border-radius: 999px; font-size: 13px; font-weight: 700; z-index: 50; }
+.tw-form select { padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; font: inherit; font-size: 14px; background: #fff; width: 100%; }
+.tw-lbl { font-size: 12px; font-weight: 700; color: #3f5245; margin-bottom: 6px; }
+.tw-sizes { display: flex; gap: 8px; flex-wrap: wrap; }
+.tw-sizes button { min-width: 48px; padding: 9px 12px; border: 1.5px solid var(--line); background: #fff; border-radius: 12px; font-weight: 700; cursor: pointer; }
+.tw-sizes button.on { background: var(--g700); border-color: var(--g700); color: #fff; }
+.tw-grid figure.sold img { opacity: .45; }
+.tw-sold { font-style: normal; font-size: 11px; font-weight: 700; background: #fdecec; color: #a32323; padding: 3px 10px; border-radius: 999px; justify-self: start; }
+.tw-grid figcaption small { color: var(--muted); font-weight: 600; }
+.tw-mini { display: flex; gap: 6px; flex-wrap: wrap; }
+.tw-grid .tw-mini button { border: 0; background: var(--mint); color: var(--g800); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.tw-grid .tw-mini button.d { background: #fdecec; color: #a32323; }
+
+/* seller order tracking */
+.tw-track{margin-top:10px;padding-top:10px;border-top:1px solid #eee}
+.tw-track h4{margin:0 0 6px;font-size:14px}
+.tw-track ol{margin:0 0 8px;padding-left:18px;font-size:13px}
+.tw-track li{margin-bottom:4px}
+.tw-track-btns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.tw-place{display:flex;gap:6px}
+.tw-place input{flex:1;min-width:0}
+.tw-muted{color:#888}
