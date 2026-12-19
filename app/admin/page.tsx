@@ -159,7 +159,15 @@ export default function Admin() {
   const newJobs = jobs.filter(j => j.status === "new").length;
   // one conversation per customer per tailor (customers are told apart by an anonymous id in cloud mode)
   const tkey = (m: { tailor: string; uid?: string; by?: string }) => `${m.tailor}|${m.uid || ""}|${m.by || ""}`;
-  const convs = Array.from(messages.reduce((mp, m) => { const k = tkey(m); const c = mp.get(k) ?? { key: k, tailor: m.tailor, uid: m.uid || "", by: m.by || "", list: [] as typeof messages }; c.list.push(m); mp.set(k, c); return mp; }, new Map<string, { key: string; tailor: string; uid: string; by: string; list: typeof messages }>()).values())
+  type Conv = { key: string; tailor: string; uid: string; by: string; list: typeof messages };
+  const convMap = new Map<string, Conv>();
+  for (const m of messages) {
+    const k = tkey(m);
+    const c: Conv = convMap.get(k) ?? { key: k, tailor: m.tailor, uid: m.uid || "", by: m.by || "", list: [] };
+    c.list.push(m);
+    convMap.set(k, c);
+  }
+  const convs: Conv[] = Array.from(convMap.values())
     .sort((a, b) => (a.list[a.list.length - 1].date < b.list[b.list.length - 1].date ? 1 : -1));
   const waiting = convs.filter(c => c.list[c.list.length - 1].from === "user").length;
   const activeConv = convs.find(c => c.key === thread) ?? convs[0];

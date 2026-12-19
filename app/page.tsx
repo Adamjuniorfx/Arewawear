@@ -624,7 +624,7 @@ export default function Home() {
                 {mySewing.length > 0 && <>
                   <div className="eyebrow"><span /> {t.mySewing}</div>
                   {mySewing.map(j => {
-                    const flow = JOB_STATUSES.filter(s => s !== "cancelled");
+                    const flow: string[] = JOB_STATUSES.filter(s => s !== "cancelled");
                     const cur = flow.indexOf(j.status);
                     return (
                       <div key={j.id} className="my-order sew-job">
