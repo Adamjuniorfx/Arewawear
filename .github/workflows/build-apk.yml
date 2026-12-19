@@ -1,0 +1,70 @@
+name: Build Android APK
+
+# Run by hand: Actions tab > Build Android APK > Run workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # The APK opens the live site, so website updates reach the phone without a new build.
+      CAP_SERVER_URL: https://arewawear.vercel.app
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install npm packages
+        run: npm install --no-audit --no-fund
+
+      - name: Build the web app
+        run: npm run build
+
+      - name: Add the Android project if it is missing
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      - name: Copy the web app into the Android project
+        run: npx cap sync android
+
+      - name: Install the Android platform and build tools
+        run: |
+          SDK_LEVEL=$(grep -oE 'compileSdkVersion *= *[0-9]+' android/variables.gradle | grep -oE '[0-9]+$' || true)
+          SDK_LEVEL=${SDK_LEVEL:-35}
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-${SDK_LEVEL}" "build-tools;${SDK_LEVEL}.0.0"
+
+      - name: Build the debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: arewawear-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
