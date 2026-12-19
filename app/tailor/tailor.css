@@ -76,3 +76,10 @@
 .tw-place{display:flex;gap:6px}
 .tw-place input{flex:1;min-width:0}
 .tw-muted{color:#888}
+
+/* finished cloth photo on each order */
+.tw-sewn { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px dashed var(--line); }
+.tw-sewn-hint { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.tw-sewn img { width: 56px; height: 70px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+.tw-sewn-btn { display: inline-block; cursor: pointer; border: 1.5px solid var(--line); background: #fff; color: var(--g800); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 700; }
+.tw-sewn-btn.d { background: #fdecec; color: #a32323; border-color: #fdecec; }

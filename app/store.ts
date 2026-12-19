@@ -34,11 +34,12 @@ export type SewJob = {
   name: string; phone: string; measurements: Record<string, string>; tailorMeasures: boolean;
   payMethod: "transfer" | "cash" | "online"; payPlan: "full" | "deposit"; price: number; payNow: number; paid: boolean;
   delivery: "pickup" | "delivery"; address: string; fee: number; total: number; status: JobStatus;
+  sewnPhoto?: string; sewnAt?: string; // photo of the finished cloth, added by the tailor; the buyer sees it in "My sewn cloth"
 };
 export type OrderStatus = "new" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled";
 export type TrackKind = "confirmed" | "left" | "reached" | "out" | "arrived" | "received";
 export type TrackStep = { at: string; kind: TrackKind; place?: string };
-export type Order = { id: string; uid?: string; date: string; items: { name: string; size: string; qty: number; price: number; seller?: string; pid?: number }[]; total: number; status: OrderStatus; by?: string; buyerPhone?: string; buyerAddress?: string; delivery?: "pickup" | "delivery"; payMethod?: "transfer" | "cash"; fee?: number; track?: TrackStep[] };
+export type Order = { id: string; uid?: string; date: string; items: { name: string; size: string; qty: number; price: number; seller?: string; pid?: number }[]; total: number; status: OrderStatus; by?: string; buyerPhone?: string; buyerAddress?: string; delivery?: "pickup" | "delivery"; payMethod?: "transfer" | "cash"; fee?: number; track?: TrackStep[]; paid?: boolean };
 export type RequestStatus = "new" | "quoted" | "in progress" | "done" | "cancelled";
 export type CustomRequest = { id: string; uid?: string; date: string; name: string; phone: string; location: string; garment: string; tailor: string; measurements: string; details: string; status: RequestStatus };
 export type Settings = { whatsapp: string; announcementEn: string; announcementHa: string; adminPin: string; bankName: string; accountName: string; accountNumber: string; deliveryFee: number };
@@ -240,10 +241,21 @@ export function useStore() {
   const saveJobs = (v: SewJob[]) => { setJ(v); cloud ? cloudSync("jobs", jobs, v, j => j.id, { name: "queue", pick: j => ({ id: j.id, tailor: j.tailor, status: j.status, date: j.date }) }) : write(KEYS.jobs, v); };
 
   // storefront helpers. In cloud mode each one writes a single new document, so two customers never overwrite each other.
-  const addOrder = (o: Omit<Order, "id" | "date" | "status">) => {
+  // returns the saved order so checkout can show it straight away
+  const addOrder = (o: Omit<Order, "id" | "date" | "status">): Order => {
     const next: Order = { ...o, id: uid(), date: new Date().toISOString(), status: "new" };
-    if (cloud) cloudSet("orders", next.id, { ...next, uid: myUid() });
-    else saveOrders([next, ...read<Order[]>(KEYS.orders, [])]);
+    if (cloud) {
+      const stored: Order = { ...next, uid: myUid() };
+      cloudSet("orders", next.id, stored);
+      return stored;
+    }
+    saveOrders([next, ...read<Order[]>(KEYS.orders, [])]);
+    return next;
+  };
+  // the buyer says they paid by bank transfer; the seller checks the account and confirms it
+  const markOrderPaid = (o: Order) => {
+    if (cloud) cloudSet("orders", o.id, { ...o, paid: true, uid: o.uid ?? myUid() });
+    else saveOrders(read<Order[]>(KEYS.orders, []).map(x => (x.id === o.id ? { ...x, paid: true } : x)));
   };
   const addRequest = (r: Omit<CustomRequest, "id" | "date" | "status">) => {
     const next: CustomRequest = { ...r, id: uid(), date: new Date().toISOString(), status: "new" };
@@ -330,7 +342,7 @@ export function useStore() {
 
   return {
     products: pView, tailors: tView, orders, requests, settings, reviews: rView, messages, jobs, posts, savePosts, stores, saveStores, ensureStore, saveStoreProfile, ensureTailor, saveTailorProfile,
-    saveReviews, saveMessages, saveJobs, addReview, addMessage, addJob, saveProducts, saveTailors, saveOrders, saveRequests, saveSettings, addOrder, addRequest,
+    saveReviews, saveMessages, saveJobs, addReview, addMessage, addJob, saveProducts, saveTailors, saveOrders, saveRequests, saveSettings, addOrder, markOrderPaid, addRequest,
     exportAll, importAll, resetAll,
     shopsReady,
     cloud: { enabled: cloud, ready: auth.ready, isAdmin: auth.isAdmin, email: auth.email, seeded, publish: publishToCloud },

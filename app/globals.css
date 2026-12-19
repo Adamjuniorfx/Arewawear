@@ -671,6 +671,29 @@ button, a { touch-action: manipulation; }
 .tp-gallery img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block; }
 .tp-gallery figcaption { padding: 8px 10px; font-size: 12px; font-weight: 600; } .tp-gallery figcaption b { color: var(--g700); }
 
+/* latest work from tailors (main page) */
+.work-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.work-card { background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; }
+.work-photo { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.work-photo img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block; }
+.work-info { padding: 12px 14px 4px; display: grid; gap: 3px; }
+.work-info strong { font-size: 15px; }
+.work-info b { color: var(--g700); font-size: 14px; }
+.work-info small { color: #6b746d; font-size: 12px; }
+.work-card .outline-btn { width: calc(100% - 28px); margin: 10px 14px 14px; }
+@media (max-width: 1000px) { .work-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 720px) { .work-grid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; padding-bottom: 6px; } .work-card { flex: 0 0 68%; scroll-snap-align: start; } }
+
+/* buyer's sewing jobs (My orders) */
+.sew-job { margin-top: 12px; }
+.sew-pill { background: var(--lime-soft); color: var(--lime); font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+.sew-pill.ok { background: var(--lime); color: #fff; }
+.sew-pill.off { background: #eef0ec; color: #8a938c; }
+.sew-steps { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.sew-steps li { font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 999px; background: #eef0ec; color: #8a938c; }
+.sew-steps li.done { background: var(--lime-soft); color: var(--lime); }
+.sew-steps li.now { background: var(--lime); color: #fff; }
+
 /* bag: place-order form */
 .order-form { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 4px; }
 .order-form h4 { margin: 0; font-size: 15px; }
@@ -709,3 +732,25 @@ button, a { touch-action: manipulation; }
 .os-confirm:disabled{background:#cfe3b3;cursor:not-allowed}
 .os-confirm.done{background:var(--ink)}
 .os-hint{display:block;margin-top:8px;color:var(--muted)}
+
+/* checkout: payment page, sew question, find a tailor, delivery confirmation */
+.co-modal { max-width: 480px; }
+.co-note { color: var(--muted); font-size: 14px; line-height: 1.55; margin: 8px 0 16px; }
+.co-note p { margin: 0 0 12px; }
+.co-cta { margin-top: 18px; }
+.co-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 22px; }
+.co-actions > button { width: 100%; }
+.co-actions > :only-child { grid-column: 1 / -1; }
+.co-tailor { display: flex; align-items: center; gap: 14px; padding: 14px; margin-top: 12px; background: var(--mint); border-radius: 20px; }
+.co-tailor-info { flex: 1; min-width: 0; }
+.co-tailor-info strong, .co-tailor-info small { display: block; }
+.co-tailor-info small { color: var(--muted); font-size: 13px; }
+.co-tailor > button { flex-shrink: 0; width: auto; }
+.admin-link { margin-left: 12px; opacity: .55; color: inherit; text-decoration: underline; }
+
+/* buyer: finished cloth photos in My orders, shown above the order list */
+.sewn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 18px; }
+.sewn-card { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.sewn-card img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; }
+.sewn-card figcaption { padding: 8px 10px; display: grid; gap: 2px; font-size: 13px; font-weight: 700; }
+.sewn-card figcaption small { color: var(--muted); font-size: 12px; font-weight: 600; }

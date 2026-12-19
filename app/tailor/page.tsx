@@ -14,7 +14,7 @@ const L = {
     setupH: "Finish setting up your shop", setupP: "Customers can send you cloth once your shop is open.", chk1: "Days per cloth and number of workers", chk2: "Prices for each outfit", chk3: "Payment details",
     openShop: "Open my shop for orders", shopOpen: "Your shop is open for orders", closed: "Not open for orders yet",
     noOrders: "No orders yet. They will appear here when customers send you cloth.", paid: "Paid", customer: "Customer", sizes: "Measurements", measureMe: "Customer wants you to measure them", total: "Total", payNow: "Paid now", delivery: "Delivery", pickup: "Pickup", whatsapp: "Call", status: "Status",
-    workH: "Post your finished clothes", workP: "Photos appear on your public page so new customers can see your work.", photo: "Choose photo", whatIs: "What is it? (e.g. Babban riga, white)", priceOpt: "Price in ₦ (optional)", post: "Post", del: "Delete", noWork: "No posts yet.", needPhoto: "Choose a photo first.", needTitle: "Write a short title.",
+    workH: "Post your finished clothes", workP: "Photos appear on the main page and on your public page so new customers can see your work.", photo: "Choose photo", whatIs: "What is it? (e.g. Babban riga, white)", priceOpt: "Price in ₦ (optional)", post: "Post", del: "Delete", noWork: "No posts yet.", needPhoto: "Choose a photo first.", needTitle: "Write a short title.", sewnHint: "Add a photo of the finished cloth. The customer sees it under My sewn cloth in their account.", sewnAdd: "Add photo", sewnChange: "Change photo", sewnRemove: "Remove photo", sewnFail: "Could not save the photo. Try a smaller one.",
     noChats: "No messages yet. Customers who chat with your shop will appear here.", reply: "Write a reply…", send: "Send", guest: "Guest customer",
     payH: "How customers pay you", bank: "Bank name", accName: "Account name", accNo: "Account number", cash: "Accept cash when the customer collects or receives the clothes", dep: "Deposit to start sewing (%)", payNote: "Customers see these details when they choose bank transfer.",
     save: "Save", saved: "Saved",
@@ -29,7 +29,7 @@ const L = {
     setupH: "Kammala shirya shagonka", setupP: "Kwastomomi za su iya turo maka yadi idan shagonka a buɗe yake.", chk1: "Kwanakin dinki da adadin masu dinki", chk2: "Farashin kowane irin dinki", chk3: "Bayanan biyan kuɗi",
     openShop: "Buɗe shagona don oda", shopOpen: "Shagonka a buɗe yake don oda", closed: "Ba a buɗe don oda ba tukuna",
     noOrders: "Babu oda tukuna. Za su bayyana a nan idan kwastomomi sun turo maka yadi.", paid: "An biya", customer: "Kwastoma", sizes: "Ma'auni", measureMe: "Kwastoma yana so ka auna shi", total: "Jimla", payNow: "An biya yanzu", delivery: "Kai gida", pickup: "Ɗauka da kansa", whatsapp: "Call", status: "Matsayi",
-    workH: "Saka dinkunan da ka gama", workP: "Hotunan za su bayyana a shafinka don sabbin kwastomomi su ga aikinka.", photo: "Zaɓi hoto", whatIs: "Menene wannan? (misali Babban riga, fari)", priceOpt: "Farashi a ₦ (ba dole ba)", post: "Saka", del: "Share", noWork: "Babu abin da aka saka tukuna.", needPhoto: "Zaɓi hoto tukuna.", needTitle: "Rubuta ɗan taken.",
+    workH: "Saka dinkunan da ka gama", workP: "Hotunan za su bayyana a babban shafi da kuma a shafinka don sabbin kwastomomi su ga aikinka.", photo: "Zaɓi hoto", whatIs: "Menene wannan? (misali Babban riga, fari)", priceOpt: "Farashi a ₦ (ba dole ba)", post: "Saka", del: "Share", noWork: "Babu abin da aka saka tukuna.", needPhoto: "Zaɓi hoto tukuna.", needTitle: "Rubuta ɗan taken.", sewnHint: "Ƙara hoton kayan da aka gama dinkinsa. Kwastoma zai gan shi a asusunsa ƙarƙashin Kayana da aka dinka.", sewnAdd: "Ƙara hoto", sewnChange: "Canza hoto", sewnRemove: "Cire hoto", sewnFail: "Ba a iya ajiye hoton ba. Gwada ƙarami.",
     noChats: "Babu saƙo tukuna. Kwastomomin da suka yi magana da shagonka za su bayyana a nan.", reply: "Rubuta amsa…", send: "Aika", guest: "Kwastoma baƙo",
     payH: "Yadda kwastomomi za su biya ka", bank: "Sunan banki", accName: "Sunan asusu", accNo: "Lambar asusu", cash: "Karɓi kuɗi a hannu lokacin da kwastoma ya karɓi kayan", dep: "Kuɗin farawa dinki (%)", payNote: "Kwastomomi suna ganin waɗannan bayanai idan suka zaɓi tura ta banki.",
     save: "Ajiye", saved: "An ajiye",
@@ -46,7 +46,7 @@ const digits = (p: string) => { const d = p.replace(/\D/g, ""); return d.startsW
 const fmt = (s: string) => new Date(s).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
 
 // shrink an uploaded photo so it fits in browser storage
-function fileToDataUrl(file: File, max = 900): Promise<string> {
+function fileToDataUrl(file: File, max = 900, quality = 0.82): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onerror = reject;
@@ -57,8 +57,10 @@ function fileToDataUrl(file: File, max = 900): Promise<string> {
         const s = Math.min(1, max / Math.max(img.width, img.height));
         const c = document.createElement("canvas");
         c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-        c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL("image/jpeg", 0.82));
+        const ctx = c.getContext("2d")!;
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); // white behind transparent PNGs, not black
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", quality));
       };
       img.src = r.result as string;
     };
@@ -137,7 +139,7 @@ export default function TailorHome() {
           {TABS.map(x => <button key={x.id} className={cur === x.id ? "on" : ""} onClick={() => setTab(x.id)}><span>{x.icon}</span>{x.label}{x.n ? <b>{x.n}</b> : null}</button>)}
         </nav>
 
-        {cur === "orders" && <Orders t={t} jobs={myJobs} store={store} />}
+        {cur === "orders" && <Orders t={t} jobs={myJobs} store={store} say={say} />}
         {cur === "work" && <Work t={t} shop={shop} store={store} say={say} />}
         {cur === "chats" && <Chats t={t} shop={shop} store={store} />}
         {cur === "pay" && <Pay t={t} shop={shop} store={store} say={say} />}
@@ -150,9 +152,17 @@ export default function TailorHome() {
 
 type P = { t: (typeof L)["en"]; store: ReturnType<typeof useStore> };
 
-function Orders({ t, jobs, store }: P & { jobs: ReturnType<typeof useStore>["jobs"] }) {
+function Orders({ t, jobs, store, say }: P & { jobs: ReturnType<typeof useStore>["jobs"]; say: (m: string) => void }) {
   const [open, setOpen] = useState("");
-  const patch = (id: string, p: Partial<{ status: JobStatus; paid: boolean }>) => store.saveJobs(store.jobs.map(j => (j.id === id ? { ...j, ...p } : j)));
+  const patch = (id: string, p: Partial<{ status: JobStatus; paid: boolean; sewnPhoto: string; sewnAt: string }>) => store.saveJobs(store.jobs.map(j => (j.id === id ? { ...j, ...p } : j)));
+  // photo of the finished cloth for one order; the buyer sees it in "My sewn cloth"
+  async function pickSewn(id: string, e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    try { patch(id, { sewnPhoto: await fileToDataUrl(f, 640, 0.75), sewnAt: new Date().toISOString() }); say(t.saved); }
+    catch { say(t.sewnFail); }
+  }
   if (!jobs.length) return <div className="tw-empty">{t.noOrders}</div>;
   return (
     <div className="tw-list">
@@ -177,6 +187,12 @@ function Orders({ t, jobs, store }: P & { jobs: ReturnType<typeof useStore>["job
             <select value={j.status} onChange={e => patch(j.id, { status: e.target.value as JobStatus })} aria-label={t.status}>{JOB_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}</select>
             <label className="tw-check"><input type="checkbox" checked={j.paid} onChange={e => patch(j.id, { paid: e.target.checked })} /> {t.paid}</label>
             <a className="tw-btn" target="_blank" rel="noreferrer" href={`tel:+${digits(j.phone)}`}>{t.whatsapp}</a>
+          </div>
+          <div className="tw-sewn">
+            <span className="tw-sewn-hint">{t.sewnHint}</span>
+            {j.sewnPhoto && <img src={j.sewnPhoto} alt={j.garment} />}
+            <label className="tw-sewn-btn">📷 {j.sewnPhoto ? t.sewnChange : t.sewnAdd}<input type="file" accept="image/*" hidden onChange={e => pickSewn(j.id, e)} /></label>
+            {j.sewnPhoto && <button type="button" className="tw-sewn-btn d" onClick={() => patch(j.id, { sewnPhoto: undefined, sewnAt: undefined })}>{t.sewnRemove}</button>}
           </div>
         </article>
       ))}

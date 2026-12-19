@@ -2,17 +2,18 @@
 
 import Image from "next/image";
 import OrderStatus from "./order-status";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Search, ShoppingBag, MapPin, Star, ArrowRight, ArrowUpRight, Scissors, ShieldCheck, Menu, X,
   SlidersHorizontal, Heart, CheckCircle2, Sparkles, Shirt, Crown, Truck, Plus, Minus, Trash2, MessageCircle, User, Store, Layers, Phone, Package,
 } from "lucide-react";
 import { dict, type Lang } from "./i18n";
-import { px, useStore, normTailor, tailorQueue, tailorRating, type Product, type Tailor, type TrackStep } from "./store";
+import { px, useStore, normTailor, tailorQueue, tailorRating, JOB_STATUSES, type Order, type Product, type Tailor, type TrackStep } from "./store";
 import { TailorPage, ChatSheet, SewWizard } from "./tailor-page";
 import { useAuthUser, fullAddress, type Role } from "./auth";
 import { AuthSheet, type AuthMode } from "./auth-sheet";
 import { go } from "./nav";
+import { CheckoutSheet, type CheckoutStep } from "./checkout";
 
 type CartLine = { id: number; size: string; qty: number };
 
@@ -48,6 +49,8 @@ export default function Home() {
   const [onlySaved, setOnlySaved] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [openOrder, setOpenOrder] = useState<string | null>(null);
+  // checkout after an order is placed: payment, sew question, find a tailor or delivery confirmation
+  const [checkout, setCheckout] = useState<{ order: Order; step: CheckoutStep } | null>(null);
   const auth = useAuthUser();
   const account = auth.account;
   useEffect(() => { if (account) setOrd(o => ({ ...o, name: o.name || account.username, phone: o.phone || account.phone, address: o.address || fullAddress(account) })); }, [account]);
@@ -63,6 +66,8 @@ export default function Home() {
   const products = allProducts.filter(x => !x.hidden && !(x.ownerId && closedOwners.has(x.ownerId)));
   // buyers only reach the shop by phone call; everything else happens in the app
   const supportPhone = settings.whatsapp.replace(/\D/g, "");
+  // tailor cards name the clothes by group: men's (Kayan maza) and women's (Kayan mata)
+  const groupLabel = (s?: string) => (s ?? "").replace(/babban riga/gi, "Kayan maza").replace(/women['’]s traditional( wear)?/gi, "Kayan mata");
   const trackLabel = (s: TrackStep) => (s.kind === "reached" ? t.trk.reached.replace("{place}", s.place ?? "") : t.trk[s.kind]);
   const phoneKey = (p: string) => { const d = p.replace(/\D/g, ""); return d.startsWith("0") ? "234" + d.slice(1) : d; };
   const sellerPhone = (p: Product) => (store.stores.find(x => x.name === p.seller)?.phone ?? "").replace(/\D/g, "");
@@ -70,6 +75,13 @@ export default function Home() {
     ? store.orders.filter(o => o.uid ? o.uid === account.id : (!!o.buyerPhone && phoneKey(o.buyerPhone) === phoneKey(account.phone)))
         .sort((a, b) => b.date.localeCompare(a.date))
     : [];
+  // sewing jobs placed by this buyer: matched by account id when the job has one, otherwise by phone (device mode)
+  const mySewing = account
+    ? store.jobs.filter(j => j.uid ? j.uid === account.id : (!!j.phone && phoneKey(j.phone) === phoneKey(account.phone)))
+        .sort((a, b) => b.date.localeCompare(a.date))
+    : [];
+  // finished cloth photos the tailor added to this buyer's jobs: shown apart from the orders list
+  const mySewn = mySewing.filter(j => !!j.sewnPhoto && j.status !== "cancelled");
   const openedOrder = openOrder ? myOrders.find(o => o.id === openOrder) : undefined;
   // buyer confirms they received the order; recorded as a tracking step the seller can also see
   const confirmDelivery = (id: string) => store.saveOrders(store.orders.map(o => (o.id === id
@@ -92,12 +104,13 @@ export default function Home() {
     try { localStorage.setItem("arewawear-lang", lang); } catch {}
   }, [lang]);
 
-  const filtered = useMemo(() => {
+  // computed on every render: the product list can change after the first paint (cloud data arrives later)
+  const filtered = (() => {
     const f = products.filter(p => (category === "All" || p.type === category) && (!onlySaved || saved.includes(p.id)) && (p.name + " " + p.seller + " " + p.location).toLowerCase().includes(query.toLowerCase()));
     if (sort === 1) f.sort((a, b) => a.price - b.price);
     if (sort === 2) f.sort((a, b) => b.price - a.price);
     return f;
-  }, [category, query, sort, onlySaved, saved]);
+  })();
 
   const cartCount = lines.reduce((n, l) => n + l.qty, 0);
   const cartItems = lines.map(l => ({ ...l, p: allProducts.find(x => x.id === l.id)! })).filter(l => l.p);
@@ -126,11 +139,11 @@ export default function Home() {
     setOrdErr("");
     const fee = ord.delivery === "delivery" ? settings.deliveryFee : 0;
     const total = subtotal + fee;
-    addOrder({ items: cartItems.map(l => ({ name: l.p.name, size: l.size, qty: l.qty, price: l.p.price, seller: l.p.seller, pid: l.p.id })), total, by: ord.name.trim(), buyerPhone: ord.phone.trim(), buyerAddress: ord.delivery === "delivery" ? ord.address.trim() : t.ordPickup, delivery: ord.delivery, payMethod: ord.pay, fee });
+    const created = addOrder({ items: cartItems.map(l => ({ name: l.p.name, size: l.size, qty: l.qty, price: l.p.price, seller: l.p.seller, pid: l.p.id })), total, by: ord.name.trim(), buyerPhone: ord.phone.trim(), buyerAddress: ord.delivery === "delivery" ? ord.address.trim() : t.ordPickup, delivery: ord.delivery, payMethod: ord.pay, fee });
     setLines([]);
     setOrd({ ...ord, address: "" });
     setCartOpen(false);
-    setNotice(t.ordPlaced);
+    setCheckout({ order: created, step: "pay" });
   }
 
   const money = (n: number) => "₦" + n.toLocaleString("en-NG");
@@ -217,7 +230,7 @@ export default function Home() {
           <button className={lang === "ha" ? "on" : ""} onClick={() => setLang("ha")}>Hausa</button>
         </div>
 
-        <button className="primary-btn full" onClick={() => { setMobileMenu(false); setNotice(t.nSignIn); }}>{t.signIn}</button>
+        {!account && <button className="primary-btn full" onClick={() => openAuth("signin")}>{t.signIn}</button>}
       </aside>
 
       {/* HERO */}
@@ -353,7 +366,7 @@ export default function Home() {
                 </div>
                 <h3>{tl.name}</h3>
                 <div className="tailor-location"><MapPin size={14} />{tl.city}</div>
-                <div className="tailor-specialty">{tl.specialty}</div>
+                <div className="tailor-specialty">{groupLabel(tl.specialty)}</div>
                 <div className="tailor-stats">
                   {tailorRating(tl, store.reviews).avg > 0 ? <span><Star size={14} fill="currentColor" /> {tailorRating(tl, store.reviews).avg.toFixed(1)} <small>({tailorRating(tl, store.reviews).count || tl.jobs})</small></span> : <span>{t.tpNew}</span>}
                   <span>{tailorQueue(tl, store.jobs)} {t.tpClothes} · {tl.avgDays} {t.tpDays}</span>
@@ -364,6 +377,37 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* LATEST WORK FROM TAILORS: posts the tailors publish in their dashboard */}
+      {store.posts.length > 0 && (
+        <section className="tailor-section" id="work">
+          <div className="tailor-inner">
+            <div className="section-heading">
+              <div>
+                <div className="eyebrow"><span /> {t.workEyebrow}</div>
+                <h2>{t.workH2[0]} <em>{t.workH2[1]}</em></h2>
+                <p>{t.workP}</p>
+              </div>
+            </div>
+            <div className="work-grid">
+              {store.posts.slice(0, 8).map(p => {
+                const owner = tailors.find(x => x.name === p.tailor);
+                return (
+                  <article className="work-card" key={p.id}>
+                    <button type="button" className="work-photo" onClick={() => { if (owner) setViewTailor(owner); }} aria-label={p.title}><img src={p.image} alt={p.title} loading="lazy" /></button>
+                    <div className="work-info">
+                      <strong>{p.title}</strong>
+                      {p.price ? <b>{money(p.price)}</b> : null}
+                      <small>{p.tailor}</small>
+                    </div>
+                    {owner && <button className="outline-btn full" onClick={() => setViewTailor(owner)}>{t.viewProfile} <ArrowRight size={15} /></button>}
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* CUSTOM BANNER */}
       <section className="custom-banner">
@@ -405,10 +449,10 @@ export default function Home() {
           <p>{t.footerLine}</p>
           <p className="support-line"><Phone size={14} /> {t.supportLine} <a href={`tel:+${supportPhone}`}>+{supportPhone}</a></p>
           <div className="footer-links">
-            <a href="#shop">{t.shop.charAt(0) + t.shop.slice(1).toLowerCase()}</a><a href="#tailors">{t.findTailor}</a><a href="#how">{t.how}</a><a href="#sell">{t.becomeSeller}</a><a href="/admin/">Admin</a>
+            <a href="#shop">{t.shop.charAt(0) + t.shop.slice(1).toLowerCase()}</a><a href="#tailors">{t.findTailor}</a><a href="#how">{t.how}</a><a href="#sell">{t.becomeSeller}</a>
           </div>
         </div>
-        <div className="footer-bottom">{t.footerCopy} · {t.photos}</div>
+        <div className="footer-bottom">{t.footerCopy} · {t.photos} <a className="admin-link" href="/admin/">Admin</a></div>
       </footer>
 
       {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss">×</button></div>}
@@ -555,20 +599,69 @@ export default function Home() {
               />
             ) : (
               <>
+                {mySewn.length > 0 && <>
+                  <div className="eyebrow"><span /> {t.mySewnCloth}</div>
+                  <div className="sewn-grid">
+                    {mySewn.map(j => (
+                      <figure key={j.id} className="sewn-card">
+                        <img src={j.sewnPhoto} alt={j.garment} />
+                        <figcaption><strong>{j.garment}</strong><small>{j.tailor} · {new Date(j.sewnAt ?? j.date).toLocaleDateString("en-NG")}</small></figcaption>
+                      </figure>
+                    ))}
+                  </div>
+                </>}
                 <div className="eyebrow"><span /> {t.myOrders}</div>
-                {myOrders.length === 0 && <p>{t.noMyOrders}</p>}
+                {myOrders.length === 0 && mySewing.length === 0 && <p>{t.noMyOrders}</p>}
                 {myOrders.map(o => (
                   <div key={o.id} className="my-order">
                     <div className="mo-head"><strong>{new Date(o.date).toLocaleDateString("en-NG")}</strong><span className={"mo-status " + o.status}>{t.orderStatus[o.status]}</span></div>
                     {o.items.map((it, i) => <small key={i}>{it.name} · {t.size} {it.size} × {it.qty}</small>)}
                     <div className="mo-total">{t.ordTotal} {money(o.total)}</div>
+                    {o.status === "new" && !o.paid && o.payMethod !== "cash" && <button type="button" className="outline-btn full" onClick={() => { setOrdersOpen(false); setCheckout({ order: o, step: "pay" }); }}>{t.coPayNow}</button>}
                     <button type="button" className="outline-btn full" onClick={() => setOpenOrder(o.id)}>{t.osView}</button>
                   </div>
                 ))}
+                {mySewing.length > 0 && <>
+                  <div className="eyebrow"><span /> {t.mySewing}</div>
+                  {mySewing.map(j => {
+                    const flow = JOB_STATUSES.filter(s => s !== "cancelled");
+                    const cur = flow.indexOf(j.status);
+                    return (
+                      <div key={j.id} className="my-order sew-job">
+                        <div className="mo-head"><strong>{new Date(j.date).toLocaleDateString("en-NG")}</strong><span className={"sew-pill " + (j.status === "delivered" ? "ok" : j.status === "cancelled" ? "off" : "")}>{t.jobStatus[j.status]}</span></div>
+                        <small>{j.tailor} · {j.garment}</small>
+                        {j.status !== "cancelled" && <ol className="sew-steps">{flow.map((s, i) => <li key={s} className={i === cur ? "now" : i < cur ? "done" : ""}>{t.jobStatus[s]}</li>)}</ol>}
+                        <div className="mo-total">{t.ordTotal} {money(j.total)}</div>
+                      </div>
+                    );
+                  })}
+                </>}
               </>
             )}
           </div>
         </div>
+      )}
+      {checkout && (
+        <CheckoutSheet
+          t={t}
+          order={checkout.order}
+          step={checkout.step}
+          settings={settings}
+          tailors={tailors}
+          money={money}
+          groupLabel={groupLabel}
+          supportPhone={supportPhone}
+          canViewOrders={!!account}
+          onPaid={paid => {
+            if (paid) store.markOrderPaid(checkout.order);
+            setCheckout({ order: paid ? { ...checkout.order, paid: true } : checkout.order, step: "ask" });
+          }}
+          onYes={() => setCheckout({ ...checkout, step: "tailor" })}
+          onNo={() => setCheckout({ ...checkout, step: "done" })}
+          onChoose={tl => { setCheckout(null); setViewTailor(tl); }}
+          onViewOrders={() => { setCheckout(null); setOpenOrder(null); setOrdersOpen(true); }}
+          onClose={() => setCheckout(null)}
+        />
       )}
     </main>
   );
