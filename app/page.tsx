@@ -8,7 +8,7 @@ import {
   SlidersHorizontal, Heart, CheckCircle2, Sparkles, Shirt, Crown, Truck, Plus, Minus, Trash2, MessageCircle, User, Store, Layers, Phone, Package,
 } from "lucide-react";
 import { dict, type Lang } from "./i18n";
-import { px, useStore, normTailor, tailorQueue, tailorRating, JOB_STATUSES, type Order, type Product, type Tailor, type TrackStep } from "./store";
+import { px, useStore, normTailor, tailorQueue, tailorRating, JOB_STATUSES, type JobStatus, type Order, type Product, type Tailor, type TrackStep } from "./store";
 import { TailorPage, ChatSheet, SewWizard } from "./tailor-page";
 import { useAuthUser, fullAddress, type Role } from "./auth";
 import { AuthSheet, type AuthMode } from "./auth-sheet";
@@ -624,7 +624,7 @@ export default function Home() {
                 {mySewing.length > 0 && <>
                   <div className="eyebrow"><span /> {t.mySewing}</div>
                   {mySewing.map(j => {
-                    const flow: string[] = JOB_STATUSES.filter(s => s !== "cancelled");
+                    const flow: JobStatus[] = JOB_STATUSES.filter(s => s !== "cancelled");
                     const cur = flow.indexOf(j.status);
                     return (
                       <div key={j.id} className="my-order sew-job">
