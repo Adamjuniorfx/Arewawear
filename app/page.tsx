@@ -15,7 +15,7 @@ import { AuthSheet, type AuthMode } from "./auth-sheet";
 import { go } from "./nav";
 import { CheckoutSheet, type CheckoutStep } from "./checkout";
 
-type CartLine = { id: number; size: string; qty: number };
+import { addLine, changeLine, cleanInitials, dropLine, isTextile, itemLine, lineKey, lineText, unitPrice, yardsOf, type CartLine } from "./lines";
 
 const categories = ["All", "Men's wear", "Textiles", "Women's wear", "Caps & accessories"] as const;
 
@@ -42,6 +42,9 @@ export default function Home() {
   const [ordErr, setOrdErr] = useState("");
   const [viewing, setViewing] = useState<Product | null>(null);
   const [size, setSize] = useState("M");
+  const [yards, setYards] = useState("1");   // Textiles: how many yards the buyer wants
+  const [mono, setMono] = useState("");      // monogram initials (letters only, max 3)
+  const [way, setWay] = useState("");        // monogram method: "embroidery" | "stamp"
   const [viewTailor, setViewTailor] = useState<Tailor | null>(null);
   const [chatTailor, setChatTailor] = useState<Tailor | null>(null);
   const [sewTailor, setSewTailor] = useState<Tailor | null>(null);
@@ -115,21 +118,30 @@ export default function Home() {
 
   const cartCount = lines.reduce((n, l) => n + l.qty, 0);
   const cartItems = lines.map(l => ({ ...l, p: allProducts.find(x => x.id === l.id)! })).filter(l => l.p);
-  const subtotal = cartItems.reduce((n, l) => n + l.p.price * l.qty, 0);
+  // one piece (or yard), with the monogram fee when initials were added
+  const linePrice = (l: { p: Product; mono?: string }) => unitPrice(l.p.price, l.p.monogram?.fee ?? 0, l.mono);
+  const subtotal = cartItems.reduce((n, l) => n + linePrice(l) * l.qty, 0);
+  // the open product: Textiles are bought by the yard; other items can carry a monogram
+  const vTex = viewing ? isTextile(viewing.type) : false;
+  const yn = yardsOf(yards) ?? 0;
+  const monoWay = viewing?.monogram ? (viewing.monogram.ways.includes(way) ? way : viewing.monogram.ways[0] ?? "") : "";
+  const monoOut = viewing?.monogram && !vTex && mono ? mono : undefined;
+  const wayOut = monoOut ? monoWay : undefined;
 
-  function addToCart(p: Product, sz: string, openBag = true) {
-    setLines(ls => {
-      const i = ls.findIndex(l => l.id === p.id && l.size === sz);
-      if (i >= 0) return ls.map((l, k) => (k === i ? { ...l, qty: l.qty + 1 } : l));
-      return [...ls, { id: p.id, size: sz, qty: 1 }];
-    });
+  // qty is pieces, or yards for Textiles; mono and way are the monogram initials and method
+  function addToCart(p: Product, sz: string, openBag = true, extra: { qty?: number; mono?: string; way?: string } = {}) {
+    setLines(ls => addLine(ls, { id: p.id, size: sz, qty: extra.qty ?? 1, mono: extra.mono, way: extra.way }));
     setNotice(fill(t.nAdded, p.name));
     setViewing(null);
     setCartOpen(openBag);
   }
-  const changeQty = (id: number, sz: string, d: number) =>
-    setLines(ls => ls.map(l => (l.id === id && l.size === sz ? { ...l, qty: l.qty + d } : l)).filter(l => l.qty > 0));
-  const removeLine = (id: number, sz: string) => setLines(ls => ls.filter(l => !(l.id === id && l.size === sz)));
+  function openProduct(p: Product) {
+    setViewing(p);
+    setSize(p.sizes?.length && !p.sizes.includes("M") ? p.sizes[0] : "M");
+    setYards("1"); setMono(""); setWay("");
+  }
+  const changeQty = (key: string, d: number) => setLines(ls => changeLine(ls, key, d));
+  const removeLine = (key: string) => setLines(ls => dropLine(ls, key));
   const toggleSave = (id: number) => setSaved(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]));
 
   function placeOrder(e: React.FormEvent) {
@@ -140,7 +152,7 @@ export default function Home() {
     setOrdErr("");
     const fee = ord.delivery === "delivery" ? settings.deliveryFee : 0;
     const total = subtotal + fee;
-    const created = addOrder({ items: cartItems.map(l => ({ name: l.p.name, size: l.size, qty: l.qty, price: l.p.price, seller: l.p.seller, pid: l.p.id })), total, by: ord.name.trim(), buyerPhone: ord.phone.trim(), buyerAddress: ord.delivery === "delivery" ? ord.address.trim() : t.ordPickup, delivery: ord.delivery, payMethod: ord.pay, fee });
+    const created = addOrder({ items: cartItems.map(l => ({ name: l.p.name, size: l.size, qty: l.qty, price: linePrice(l), seller: l.p.seller, pid: l.p.id, ...(isTextile(l.p.type) ? { yard: true } : {}), ...(l.mono ? { mono: l.mono, way: l.way } : {}) })), total, by: ord.name.trim(), buyerPhone: ord.phone.trim(), buyerAddress: ord.delivery === "delivery" ? ord.address.trim() : t.ordPickup, delivery: ord.delivery, payMethod: ord.pay, fee });
     setLines([]);
     setOrd({ ...ord, address: "" });
     setCartOpen(false);
@@ -148,6 +160,7 @@ export default function Home() {
   }
 
   const money = (n: number) => "₦" + n.toLocaleString("en-NG");
+  const lw = { size: t.size, yard: t.yard, yards: t.yards, initials: t.monoInit, embroidery: t.monoEmb, stamp: t.monoStamp };
   const fill = (s: string, name: string) => s.replace("{name}", name);
 
   function submitRequest(e: React.FormEvent) {
@@ -326,7 +339,7 @@ export default function Home() {
         <div className="product-grid">
           {filtered.map(p => (
             <article className="product-card" key={p.id}>
-              <div className="product-image" onClick={() => { setViewing(p); setSize(p.sizes && !p.sizes.includes("M") ? p.sizes[0] : "M"); }} style={{ cursor: "pointer" }}>
+              <div className="product-image" onClick={() => { openProduct(p); }} style={{ cursor: "pointer" }}>
                 <img src={p.image} alt={p.name} />
                 <span className="product-tag">{p.soldOut ? t.tpSoldOut : (t.tags[p.tag as keyof typeof t.tags] ?? p.tag)}</span>
                 <button className={saved.includes(p.id) ? "save-btn saved" : "save-btn"} aria-label="Save item" onClick={e => { e.stopPropagation(); toggleSave(p.id); }}>
@@ -335,11 +348,11 @@ export default function Home() {
               </div>
               <div className="product-info">
                 <div className="product-meta"><span>{t.cats[p.type as keyof typeof t.cats]}</span><span><MapPin size={12} /> {p.location}</span></div>
-                <h3 onClick={() => { setViewing(p); setSize(p.sizes && !p.sizes.includes("M") ? p.sizes[0] : "M"); }} style={{ cursor: "pointer" }}>{p.name}</h3>
+                <h3 onClick={() => { openProduct(p); }} style={{ cursor: "pointer" }}>{p.name}</h3>
                 <div className="seller-line">{t.by} {p.seller}</div>
                 <div className="product-bottom">
-                  <strong>{money(p.price)}</strong>
-                  <button onClick={() => { setViewing(p); setSize(p.sizes && !p.sizes.includes("M") ? p.sizes[0] : "M"); }}>{t.addBag} <span>+</span></button>
+                  <strong>{money(p.price)}{isTextile(p.type) ? ` ${t.perYard}` : ""}</strong>
+                  <button onClick={() => { openProduct(p); }}>{t.addBag} <span>+</span></button>
                 </div>
               </div>
             </article>
@@ -503,20 +516,20 @@ export default function Home() {
         <div className="cart-list">
           {cartItems.length === 0 && <div className="empty">{t.cartEmpty}</div>}
           {cartItems.map(l => (
-            <div className="cart-line" key={l.id + l.size}>
+            <div className="cart-line" key={lineKey(l)}>
               <img src={l.p.image} alt={l.p.name} />
               <div className="cart-info">
                 <strong>{l.p.name}</strong>
-                <small>{t.size} {l.size} · {l.p.seller}</small>
+                <small>{lineText({ ...l, yard: isTextile(l.p.type) }, lw)} · {l.p.seller}</small>
                 <div className="qty">
-                  <button onClick={() => changeQty(l.id, l.size, -1)} aria-label="-"><Minus size={14} /></button>
+                  <button onClick={() => changeQty(lineKey(l), -1)} aria-label="-"><Minus size={14} /></button>
                   <span>{l.qty}</span>
-                  <button onClick={() => changeQty(l.id, l.size, 1)} aria-label="+"><Plus size={14} /></button>
+                  <button onClick={() => changeQty(lineKey(l), 1)} aria-label="+"><Plus size={14} /></button>
                 </div>
               </div>
               <div className="cart-right">
-                <strong>{money(l.p.price * l.qty)}</strong>
-                <button className="rm" onClick={() => removeLine(l.id, l.size)} aria-label={t.remove}><Trash2 size={16} /></button>
+                <strong>{money(linePrice(l) * l.qty)}</strong>
+                <button className="rm" onClick={() => removeLine(lineKey(l))} aria-label={t.remove}><Trash2 size={16} /></button>
               </div>
             </div>
           ))}
@@ -559,15 +572,33 @@ export default function Home() {
               <div className="product-meta"><span>{t.cats[viewing.type as keyof typeof t.cats]}</span><span><MapPin size={12} /> {viewing.location}</span></div>
               <h2>{viewing.name}</h2>
               <div className="seller-line">{t.by} {viewing.seller}</div>
-              <div className="pm-price">{money(viewing.price)}</div>
+              <div className="pm-price">{money(viewing.price)}{vTex ? ` ${t.perYard}` : ""}</div>
               <p className="pm-desc">{viewing.desc || t.itemDesc.replace("{seller}", viewing.seller).replace("{location}", viewing.location)}</p>
-              <div className="pm-label">{t.chooseSize}</div>
-              <div className="size-row">{(viewing.sizes ?? t.sizes).map(s => <button key={s} className={size === s ? "size on" : "size"} onClick={() => setSize(s)}>{s}</button>)}</div>
+              {vTex ? <>
+                <div className="pm-label">{t.yardsQ}</div>
+                <div className="qty">
+                  <button onClick={() => setYards(String(Math.max(1, yn - 1)))} aria-label="-"><Minus size={14} /></button>
+                  <input inputMode="numeric" value={yards} onChange={e => setYards(e.target.value.replace(/\D/g, "").slice(0, 3))} aria-label={t.yardsQ} />
+                  <button onClick={() => setYards(String(yn + 1))} aria-label="+"><Plus size={14} /></button>
+                </div>
+                {yn > 0 && <div className="seller-line">{yn} {yn === 1 ? t.yard : t.yards} = {money(viewing.price * yn)}</div>}
+              </> : <>
+                <div className="pm-label">{t.chooseSize}</div>
+                <div className="size-row">{(viewing.sizes ?? t.sizes).map(s => <button key={s} className={size === s ? "size on" : "size"} onClick={() => setSize(s)}>{s}</button>)}</div>
+              </>}
+              {viewing.monogram && !vTex && <div className="mono-box">
+                <div className="pm-label">{t.monoTitle}{viewing.monogram.fee > 0 ? ` (+${money(viewing.monogram.fee)})` : ""}</div>
+                <input className="mono-input" value={mono} maxLength={3} placeholder={t.monoPh} onChange={e => setMono(cleanInitials(e.target.value))} />
+                {mono && viewing.monogram.ways.length > 1 && <>
+                  <div className="pm-label">{t.monoWay}</div>
+                  <div className="size-row">{viewing.monogram.ways.map(w => <button key={w} className={monoWay === w ? "size on" : "size"} onClick={() => setWay(w)}>{w === "stamp" ? t.monoStamp : t.monoEmb}</button>)}</div>
+                </>}
+              </div>}
               {viewing.soldOut
                 ? <button className="primary-btn full" disabled style={{ opacity: .5 }}>{t.tpSoldOut}</button>
                 : <>
-                  <button className="primary-btn full" onClick={() => addToCart(viewing, size)}>{t.buyNow} <ShoppingBag size={16} /></button>
-                  <button className="outline-btn full" onClick={() => addToCart(viewing, size, false)}>{t.addBag}</button>
+                  <button className="primary-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vTex ? "" : size, true, { qty: vTex ? yn : 1, mono: monoOut, way: wayOut })}>{t.buyNow} <ShoppingBag size={16} /></button>
+                  <button className="outline-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vTex ? "" : size, false, { qty: vTex ? yn : 1, mono: monoOut, way: wayOut })}>{t.addBag}</button>
                 </>}
               {viewing.ownerId && <button className="outline-btn full" onClick={() => { const v = viewing; setViewing(null); setChatTailor(normTailor({ name: v.seller, city: v.location, phone: store.stores.find(x => x.name === v.seller)?.phone ?? "", initials: v.seller.slice(0, 2).toUpperCase() })); }}><MessageCircle size={17} /> {t.pmChatSeller}</button>}
               {sellerPhone(viewing) && <a className="outline-btn full" href={`tel:+${sellerPhone(viewing)}`}><Phone size={17} /> {t.callSeller}</a>}
@@ -618,7 +649,7 @@ export default function Home() {
                 {myOrders.map(o => (
                   <div key={o.id} className="my-order">
                     <div className="mo-head"><strong>{new Date(o.date).toLocaleDateString("en-NG")}</strong><span className={"mo-status " + o.status}>{t.orderStatus[o.status]}</span></div>
-                    {o.items.map((it, i) => <small key={i}>{it.name} · {t.size} {it.size} × {it.qty}</small>)}
+                    {o.items.map((it, i) => <small key={i}>{itemLine(it.name, it, lw)}</small>)}
                     <div className="mo-total">{t.ordTotal} {money(o.total)}</div>
                     {o.status === "new" && !o.paid && o.payMethod !== "cash" && <button type="button" className="outline-btn full" onClick={() => { setOrdersOpen(false); setCheckout({ order: o, step: "pay" }); }}>{t.coPayNow}</button>}
                     <button type="button" className="outline-btn full" onClick={() => setOpenOrder(o.id)}>{t.osView}</button>

@@ -3,6 +3,7 @@
 import { ArrowRight, Check, Phone, X } from "lucide-react";
 import { dict } from "./i18n";
 import type { Order, Settings, Tailor } from "./store";
+import { itemLine } from "./lines";
 
 type T = (typeof dict)["en"];
 export type CheckoutStep = "pay" | "ask" | "tailor" | "done";
@@ -101,7 +102,7 @@ export function CheckoutSheet({ t, order, step, settings, tailors, money, groupL
             <p className="co-note">{t.coDelP}</p>
             <dl className="wz-review">
               <div><dt>{t.coOrder}</dt><dd>{order.id}</dd></div>
-              <div><dt>{t.coItems}</dt><dd>{order.items.map(i => `${i.name} · ${t.size} ${i.size} × ${i.qty}`).join(", ")}</dd></div>
+              <div><dt>{t.coItems}</dt><dd>{order.items.map(i => itemLine(i.name, i, { size: t.size, yard: t.yard, yards: t.yards, initials: t.monoInit, embroidery: t.monoEmb, stamp: t.monoStamp })).join(", ")}</dd></div>
               <div><dt>{t.coMethod}</dt><dd>{order.delivery === "delivery" ? `${t.ordDeliver}: ${order.buyerAddress ?? ""}` : t.ordPickup}</dd></div>
               <div><dt>{t.coPaidStatus}</dt><dd>{cash ? t.coPayCash : order.paid ? t.coPaidSent : t.coUnpaid}</dd></div>
               <div className="tot"><dt>{t.ordTotal}</dt><dd>{money(order.total)}</dd></div>

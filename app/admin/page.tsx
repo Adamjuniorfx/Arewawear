@@ -7,6 +7,7 @@ import {
   useStore, defaultSettings, TYPES, ORDER_STATUSES, REQUEST_STATUSES, JOB_STATUSES, GARMENTS, normTailor, tailorQueue,
   type Product, type Tailor, type Order, type CustomRequest, type Settings, type SewJob,
 } from "../store";
+import { lineText, WORDS_EN } from "../lines";
 import "./admin.css";
 
 type Tab = "dashboard" | "users" | "products" | "orders" | "jobs" | "requests" | "tailors" | "messages" | "reviews" | "settings";
@@ -305,7 +306,7 @@ export default function Admin() {
               <div className="ad-list">{orders.map(o => (
                 <div className="ad-order" key={o.id}>
                   <div className="ad-order-h"><div><strong>{o.id}</strong><small>{fmtDate(o.date)}</small></div><strong>{money(o.total)}</strong></div>
-                  <ul>{o.items.map((i, k) => <li key={k}>{i.name} <small>(size {i.size})</small> × {i.qty} <span>{money(i.price * i.qty)}</span></li>)}</ul>
+                  <ul>{o.items.map((i, k) => <li key={k}>{i.name} <small>({lineText(i, WORDS_EN)})</small>{i.yard ? "" : ` × ${i.qty}`} <span>{money(i.price * i.qty)}</span></li>)}</ul>
                   <div className="ad-order-f">
                     <select value={o.status} onChange={e => setOrder(o.id, { status: e.target.value as Order["status"] })} className={"pill " + o.status}>{ORDER_STATUSES.map(s => <option key={s}>{s}</option>)}</select>
                     <button className="danger" onClick={() => { if (confirm("Delete this order?")) store.saveOrders(orders.filter(x => x.id !== o.id)); }}>Delete</button>

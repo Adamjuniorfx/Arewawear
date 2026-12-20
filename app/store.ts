@@ -6,7 +6,8 @@ import { cloudEnabled, useAuth, myUid, watchCollection, watchDoc, cloudSet, clou
 export const px = (id: number, w = 900) => `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=${w}`;
 
 export type Product = { id: number; name: string; type: string; price: number; location: string; seller: string; image: string; tag: string; hidden?: boolean;
-  ownerId?: string; stock?: number; soldOut?: boolean; desc?: string; sizes?: string[] };
+  ownerId?: string; stock?: number; soldOut?: boolean; desc?: string; sizes?: string[];
+  monogram?: { fee: number; ways: string[] } };  // initials embroidered or stamped; ways: "embroidery" | "stamp"
 export type SellerStore = { name: string; ownerId: string; desc: string; city: string; address: string; phone: string; open: boolean;
   bankName: string; accountName: string; accountNumber: string; codOk: boolean; pickupOk: boolean; deliveryOk: boolean; deliveryFee: number };
 export const GARMENTS = ["Babban riga", "Kaftan / Senator", "Women's traditional wear", "Other custom outfit"];
@@ -39,7 +40,7 @@ export type SewJob = {
 export type OrderStatus = "new" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled";
 export type TrackKind = "confirmed" | "left" | "reached" | "out" | "arrived" | "received";
 export type TrackStep = { at: string; kind: TrackKind; place?: string };
-export type Order = { id: string; uid?: string; date: string; items: { name: string; size: string; qty: number; price: number; seller?: string; pid?: number }[]; total: number; status: OrderStatus; by?: string; buyerPhone?: string; buyerAddress?: string; delivery?: "pickup" | "delivery"; payMethod?: "transfer" | "cash"; fee?: number; track?: TrackStep[]; paid?: boolean };
+export type Order = { id: string; uid?: string; date: string; items: { name: string; size: string; qty: number; price: number; seller?: string; pid?: number; yard?: boolean; mono?: string; way?: string }[]; total: number; status: OrderStatus; by?: string; buyerPhone?: string; buyerAddress?: string; delivery?: "pickup" | "delivery"; payMethod?: "transfer" | "cash"; fee?: number; track?: TrackStep[]; paid?: boolean };
 export type RequestStatus = "new" | "quoted" | "in progress" | "done" | "cancelled";
 export type CustomRequest = { id: string; uid?: string; date: string; name: string; phone: string; location: string; garment: string; tailor: string; measurements: string; details: string; status: RequestStatus };
 export type Settings = { whatsapp: string; announcementEn: string; announcementHa: string; adminPin: string; bankName: string; accountName: string; accountNumber: string; deliveryFee: number };

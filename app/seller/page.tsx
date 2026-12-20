@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { ORDER_STATUSES, TYPES, useStore, type OrderStatus, type Product, type SellerStore, type TrackKind, type TrackStep } from "../store";
 import { NG_STATES, useAuthUser } from "../auth";
+import { isTextile, lineText } from "../lines";
 
 type Lang = "en" | "ha";
 const L = {
@@ -17,6 +18,7 @@ const L = {
     addH: "Add a product", editH: "Edit product", addP: "Your product appears on the main page as soon as you save it.", photo: "Choose photo", name: "Product name", price: "Price (₦)", cat: "Category", sizes: "Sizes available", lengths: "Lengths you sell", stock: "Quantity in stock (optional)", desc: "Short description (optional)",
     add: "Add product", update: "Save changes", cancel: "Cancel", edit: "Edit", del: "Delete", soldOut: "Sold out", markSold: "Mark sold out", markBack: "Back in stock", noProducts: "You have not added any product yet.",
     needPhoto: "Choose a photo first.", needName: "Write the product name.", needPrice: "Enter a price.", needSize: "Choose at least one size.",
+    pricePerYard: "Price per yard (₦)", yardHint: "Buyers choose how many yards they want, so your price is per yard and no sizes are needed.", quickP: "Caps and accessories only need a photo, the product name, a price and a size. The description is optional.", monoOffer: "Offer monogram (initials embroidered or stamped)", monoFee: "Monogram fee (₦, 0 = free)", monoWays: "Monogram done by", needWay: "Choose embroidery, stamp or both for the monogram.", perYard: "per yard", yard: "yard", yards: "yards", monoInit: "Initials", monoEmb: "Embroidery", monoStamp: "Stamp",
     dlv: "Delivery", pkp: "Pickup", cashPay: "Cash", transferPay: "Bank transfer",
     noOrders: "No orders yet. Orders for your products appear here when buyers order from the bag.", buyer: "Buyer", status: "Status", whatsapp: "Call", yourTotal: "Your items", size: "Size", guest: "Guest buyer",
     noChats: "No messages yet. Buyers who chat with your store will appear here.", reply: "Write a reply…", send: "Send",
@@ -34,6 +36,7 @@ const L = {
     addH: "Ƙara kaya", editH: "Gyara kaya", addP: "Kayanka zai bayyana a babban shafi da zarar ka ajiye.", photo: "Zaɓi hoto", name: "Sunan kaya", price: "Farashi (₦)", cat: "Rukuni", sizes: "Girman da ake da shi", lengths: "Tsawon yadin da kake sayarwa", stock: "Adadin da ke hannu (ba dole ba)", desc: "Ɗan bayani (ba dole ba)",
     add: "Ƙara kaya", update: "Ajiye gyara", cancel: "Soke", edit: "Gyara", del: "Share", soldOut: "An sayar duka", markSold: "Alama: an sayar duka", markBack: "An sake samu", noProducts: "Ba ka ƙara kaya ba tukuna.",
     needPhoto: "Zaɓi hoto tukuna.", needName: "Rubuta sunan kaya.", needPrice: "Rubuta farashi.", needSize: "Zaɓi aƙalla girma ɗaya.",
+    pricePerYard: "Farashin kowace yadi (₦)", yardHint: "Masu saye suna zaɓar adadin yadi da suke so, don haka farashinka kowace yadi ne, ba a buƙatar girma.", quickP: "Huluna da kayan ado suna buƙatar hoto, sunan kaya, farashi da girma kawai. Bayani ba dole ba ne.", monoOffer: "Ina yin monogram (harafin suna da dinki ko tambari)", monoFee: "Kuɗin monogram (₦, 0 = kyauta)", monoWays: "Hanyar monogram", needWay: "Zaɓi dinkin zare, tambari ko duka biyu don monogram.", perYard: "a kowace yadi", yard: "yadi", yards: "yadi", monoInit: "Harafi", monoEmb: "Dinkin zare", monoStamp: "Tambari",
     dlv: "Kai gida", pkp: "Ɗauka", cashPay: "Kuɗi a hannu", transferPay: "Tura ta banki",
     noOrders: "Babu oda tukuna. Odar kayanka za ta bayyana a nan idan masu saye sun yi oda.", buyer: "Mai saye", status: "Matsayi", whatsapp: "Call", yourTotal: "Kayanka", size: "Girma", guest: "Baƙon mai saye",
     noChats: "Babu saƙo tukuna. Masu saye da suka yi magana da shagonka za su bayyana a nan.", reply: "Rubuta amsa…", send: "Aika",
@@ -45,8 +48,8 @@ const L = {
 };
 type Tab = "products" | "orders" | "chats" | "pay" | "profile";
 const SIZES = ["S", "M", "L", "XL", "XXL"];
-const YARDS = ["1 yard", "2 yards", "3 yards", "5 yards", "10 yards"];
-const optsFor = (type: string) => (type === "Textiles" ? YARDS : SIZES);
+// Textiles are priced per yard, so they have no size list: the buyer enters how many yards.
+const optsFor = (type: string) => (isTextile(type) ? [] : SIZES);
 const money = (n: number) => "₦" + (n || 0).toLocaleString("en-NG");
 const digits = (p: string) => { const d = p.replace(/\D/g, ""); return d.startsWith("0") ? "234" + d.slice(1) : d; };
 const fmt = (s: string) => new Date(s).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
@@ -143,7 +146,7 @@ type P = { t: (typeof L)["en"]; me: SellerStore; store: ReturnType<typeof useSto
 
 function Products({ t, me, store, say }: P & { say: (m: string) => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const empty = { name: "", price: "", type: TYPES[0], stock: "", desc: "", sizes: [...SIZES] as string[] };
+  const empty = { name: "", price: "", type: TYPES[0], stock: "", desc: "", sizes: [...SIZES] as string[], mono: false, monoFee: "", monoWays: ["embroidery", "stamp"] as string[] };
   const [f, setF] = useState(empty);
   const [img, setImg] = useState("");
   const [editId, setEditId] = useState<number | null>(null);
@@ -153,7 +156,7 @@ function Products({ t, me, store, say }: P & { say: (m: string) => void }) {
   const reset = () => { setF(empty); setImg(""); setEditId(null); setErr(""); };
   function startEdit(p: Product) {
     setEditId(p.id); setImg(p.image); setErr("");
-    setF({ name: p.name, price: String(p.price), type: p.type, stock: p.stock != null ? String(p.stock) : "", desc: p.desc ?? "", sizes: p.sizes ?? [...optsFor(p.type)] });
+    setF({ name: p.name, price: String(p.price), type: p.type, stock: p.stock != null ? String(p.stock) : "", desc: p.desc ?? "", sizes: p.sizes ?? [...optsFor(p.type)], mono: !!p.monogram, monoFee: p.monogram ? String(p.monogram.fee) : "", monoWays: p.monogram?.ways ?? ["embroidery", "stamp"] });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   function submit(e: React.FormEvent) {
@@ -161,9 +164,11 @@ function Products({ t, me, store, say }: P & { say: (m: string) => void }) {
     if (!img) { setErr(t.needPhoto); return; }
     if (f.name.trim().length < 2) { setErr(t.needName); return; }
     if (!(Number(f.price) > 0)) { setErr(t.needPrice); return; }
-    if (!f.sizes.length) { setErr(t.needSize); return; }
+    if (!isTextile(f.type) && !f.sizes.length) { setErr(t.needSize); return; }
+    if (f.mono && !isTextile(f.type) && !f.monoWays.length) { setErr(t.needWay); return; }
     const stock = f.stock === "" ? undefined : Math.max(0, Number(f.stock));
-    const base = { name: f.name.trim(), price: Math.round(Number(f.price)), type: f.type, image: img, stock, desc: f.desc.trim() || undefined, sizes: optsFor(f.type).filter(s => f.sizes.includes(s)) };
+    const monogram = f.mono && !isTextile(f.type) ? { fee: Math.round(Number(f.monoFee) || 0), ways: f.monoWays } : undefined;
+    const base = { name: f.name.trim(), price: Math.round(Number(f.price)), type: f.type, image: img, stock, desc: f.desc.trim() || undefined, sizes: optsFor(f.type).filter(s => f.sizes.includes(s)), monogram };
     if (editId != null) {
       store.saveProducts(store.products.map(p => (p.id === editId ? { ...p, ...base, soldOut: stock === 0 ? true : p.soldOut } : p)));
     } else {
@@ -172,21 +177,34 @@ function Products({ t, me, store, say }: P & { say: (m: string) => void }) {
     }
     reset(); say(t.saved);
   }
+  // Caps & accessories get a quick form when adding (no stock field); Textiles are priced per yard
+  const tex = isTextile(f.type);
+  const quick = f.type === "Caps & accessories" && editId == null;
   const patch = (id: number, p: Partial<Product>) => store.saveProducts(store.products.map(x => (x.id === id ? { ...x, ...p } : x)));
   const togSize = (s: string) => setF({ ...f, sizes: f.sizes.includes(s) ? f.sizes.filter(x => x !== s) : [...f.sizes, s] });
   return (
     <section>
       <form className="tw-form" onSubmit={submit}>
         <h2>{editId != null ? t.editH : t.addH}</h2><p className="tw-note">{t.addP}</p>
+        {quick && <p className="tw-note">{t.quickP}</p>}
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick} />
         <button type="button" className={"tw-photo" + (img ? " has" : "")} onClick={() => fileRef.current?.click()}>{img ? <img src={img} alt="" /> : <span>📷 {t.photo}</span>}</button>
         <label>{t.name}<input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
         <div className="two">
-          <label>{t.price}<input inputMode="numeric" value={f.price} onChange={e => setF({ ...f, price: e.target.value.replace(/\D/g, "") })} /></label>
+          <label>{tex ? t.pricePerYard : t.price}<input inputMode="numeric" value={f.price} onChange={e => setF({ ...f, price: e.target.value.replace(/\D/g, "") })} /></label>
           <label>{t.cat}<select value={f.type} onChange={e => setF({ ...f, type: e.target.value, sizes: [...optsFor(e.target.value)] })}>{TYPES.map(x => <option key={x} value={x}>{t.cats[x] ?? x}</option>)}</select></label>
         </div>
-        <div><div className="tw-lbl">{f.type === "Textiles" ? t.lengths : t.sizes}</div><div className="tw-sizes">{optsFor(f.type).map(s => <button type="button" key={s} className={f.sizes.includes(s) ? "on" : ""} onClick={() => togSize(s)}>{s}</button>)}</div></div>
-        <label>{t.stock}<input inputMode="numeric" value={f.stock} onChange={e => setF({ ...f, stock: e.target.value.replace(/\D/g, "") })} /></label>
+        {tex
+          ? <p className="tw-note">{t.yardHint}</p>
+          : <div><div className="tw-lbl">{t.sizes}</div><div className="tw-sizes">{optsFor(f.type).map(s => <button type="button" key={s} className={f.sizes.includes(s) ? "on" : ""} onClick={() => togSize(s)}>{s}</button>)}</div></div>}
+        {!quick && <label>{t.stock}<input inputMode="numeric" value={f.stock} onChange={e => setF({ ...f, stock: e.target.value.replace(/\D/g, "") })} /></label>}
+        {!tex && <div className="mono-set">
+          <label className="mono-check"><input type="checkbox" checked={f.mono} onChange={e => setF({ ...f, mono: e.target.checked })} />{t.monoOffer}</label>
+          {f.mono && <>
+            <label>{t.monoFee}<input inputMode="numeric" value={f.monoFee} onChange={e => setF({ ...f, monoFee: e.target.value.replace(/\D/g, "") })} /></label>
+            <div><div className="tw-lbl">{t.monoWays}</div><div className="tw-sizes">{(["embroidery", "stamp"] as const).map(w => <button type="button" key={w} className={f.monoWays.includes(w) ? "on" : ""} onClick={() => setF({ ...f, monoWays: f.monoWays.includes(w) ? f.monoWays.filter(x => x !== w) : [...f.monoWays, w] })}>{w === "stamp" ? t.monoStamp : t.monoEmb}</button>)}</div></div>
+          </>}
+        </div>}
         <label>{t.desc}<textarea rows={2} value={f.desc} onChange={e => setF({ ...f, desc: e.target.value })} /></label>
         {err && <div className="tw-err">{err}</div>}
         <div className="tw-actions"><button className="primary-btn">{editId != null ? t.update : t.add}</button>{editId != null && <button type="button" className="outline-btn" onClick={reset}>{t.cancel}</button>}</div>
@@ -196,7 +214,7 @@ function Products({ t, me, store, say }: P & { say: (m: string) => void }) {
           <figure key={p.id} className={p.soldOut ? "sold" : ""}>
             <img src={p.image} alt={p.name} />
             <figcaption>
-              <span>{p.name}<b> · {money(p.price)}</b></span>
+              <span>{p.name}<b> · {money(p.price)}{isTextile(p.type) ? ` ${t.perYard}` : ""}</b></span>
               {p.soldOut && <em className="tw-sold">{t.soldOut}</em>}
               {p.stock != null && <small>{t.stock.split(" (")[0]}: {p.stock}</small>}
               <div className="tw-mini">
@@ -237,7 +255,7 @@ function Orders({ t, me, orders, store }: P & { orders: ReturnType<typeof useSto
               <div className="r"><strong>{money(sum)}</strong><span className={"tw-pill " + o.status}>{o.status}</span></div>
             </div>
             <div className="tw-more">
-              <dl>{items.map((i, k) => <div key={k}><dt>{i.name} · {t.size} {i.size}</dt><dd>{i.qty} × {money(i.price)}</dd></div>)}<div><dt>{o.delivery === "delivery" ? t.dlv : t.pkp} · {o.payMethod === "cash" ? t.cashPay : t.transferPay}</dt><dd>{o.buyerPhone ?? ""}</dd></div></dl>
+              <dl>{items.map((i, k) => <div key={k}><dt>{i.name} · {lineText(i, { size: t.size, yard: t.yard, yards: t.yards, initials: t.monoInit, embroidery: t.monoEmb, stamp: t.monoStamp })}</dt><dd>{i.qty} × {money(i.price)}</dd></div>)}<div><dt>{o.delivery === "delivery" ? t.dlv : t.pkp} · {o.payMethod === "cash" ? t.cashPay : t.transferPay}</dt><dd>{o.buyerPhone ?? ""}</dd></div></dl>
               {o.buyerAddress && <p style={{ margin: "8px 0 0", fontStyle: "normal" }}>📍 {o.buyerAddress}</p>}
             </div>
             {o.status === "new" && <button className="primary-btn full" onClick={() => addStep(o.id, "confirmed", "confirmed")}>{t.confirmOrder}</button>}
