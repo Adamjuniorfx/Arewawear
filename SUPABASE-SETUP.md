@@ -1,6 +1,6 @@
 # Connect ArewaWear to Supabase (shared database)
 
-**Status:** the project `arewawear` is created in London (eu-west-2) and the database rules are applied. The keys are already in `.env.local`. Three steps are left in the Supabase dashboard (see "Still to do" at the end).
+**Status:** the project `arewawear` is created in London (eu-west-2) and the database rules are applied. The keys are already in `.env.local`. A few steps are left in the Supabase dashboard (see "Still to do" at the end).
 
 Until you do this, the app saves everything on each phone only. After it, tailors, sellers, buyers and admins on different phones share the same orders, chats and products.
 
@@ -38,6 +38,12 @@ Until you do this, the app saves everything on each phone only. After it, tailor
    ```
 3. Run `npm run build` (or `npm run build:android`). The values are built into the app, so run it again after any change to `.env.local`.
 
+## Verification and PIN sign-in
+- Each profile has four checks: email confirmed, phone confirmed by an SMS code, an admin-approved badge, and an ID photo (for example a NIN slip).
+- The SMS code needs **Authentication** > **Sign In / Providers** > **Phone** turned on, with an SMS provider set up there. SMS costs money.
+- ID photos are saved in the database. Only the account owner and admins can see them. Admins review ID photos and give badges in the Admin page's Users tab.
+- On the Android app, signing out can keep the sign-in on the phone, unlocked by a 4-digit PIN. The PIN is a convenience lock, not a strong password.
+
 ## Accounts
 - Buyers, tailors and sellers sign up with an email, phone, username and password. Login works with any of the three.
 - To look up a username or phone, the database reveals the matching email to whoever types it. This is needed for login without an email, and is a known trade-off.
@@ -53,3 +59,5 @@ Until you do this, the app saves everything on each phone only. After it, tailor
 1. **Authentication > Sign In / Providers:** turn on **Anonymous sign-ins**.
 2. **Authentication > Providers > Email:** turn **off** "Confirm email".
 3. **Authentication > Users > Add user:** create your admin user (email and password, auto confirm). Then tell the app's developer the email, and the admin role will be added to that user.
+4. **Authentication > Sign In / Providers > Phone:** turn on Phone and set up an SMS provider. Needed only for the SMS code check.
+5. **SQL Editor:** run `supabase/schema.sql` again. It adds the verification rules.

@@ -153,6 +153,51 @@ export async function adminLogout() {
   await ensure(); // back to an anonymous visitor
 }
 
+/* ---------- sign-in kept on this phone (PIN) and the SMS check ---------- */
+/** The signed-in person's refresh token and email, to keep the sign-in on this phone. Null when nobody has signed in. */
+export function cloudSnapshot(): { refresh_token: string; email: string } | null {
+  if (!session?.refresh_token || !uidNow || !emailNow) return null;
+  return { refresh_token: session.refresh_token, email: emailNow };
+}
+/** Sign back in with a saved refresh token: "ok", "expired" (the server refused that token) or "offline" (no answer). */
+export async function cloudRestore(refreshToken: string): Promise<"ok" | "expired" | "offline"> {
+  if (!cloudEnabled) return "offline";
+  let r: Response;
+  try {
+    r = await fetch(`${URL_}/auth/v1/token?grant_type=refresh_token`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: refreshToken }) });
+  } catch { return "offline"; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return r.status === 400 || r.status === 401 || r.status === 403 ? "expired" : "offline";
+  if (!j.access_token) return "expired";
+  saveSession(toSession(j));
+  await checkAdmin();
+  notify();
+  return "ok";
+}
+const authHeaders = () => ({ apikey: KEY, Authorization: `Bearer ${session?.access_token || KEY}`, "Content-Type": "application/json" });
+async function authFail(r: Response) {
+  const j = await r.json().catch(() => ({}));
+  return new Error(j.msg || j.error_description || j.error || `auth ${r.status}`);
+}
+/** The signed-in person's sign-in record: when the email and the phone were confirmed. */
+export async function cloudAuthUser(): Promise<Row | null> {
+  if (!cloudEnabled || !session) return null;
+  await fresh();
+  const r = await fetch(`${URL_}/auth/v1/user`, { headers: authHeaders() });
+  return r.ok ? r.json() : null;
+}
+/** Send a 6-digit code by SMS to a phone number in international form (+234…). Needs Phone sign-in turned on in Supabase. */
+export async function cloudPhoneStart(phone: string) {
+  await fresh();
+  const r = await fetch(`${URL_}/auth/v1/user`, { method: "PUT", headers: authHeaders(), body: JSON.stringify({ phone }) });
+  if (!r.ok) throw await authFail(r);
+}
+/** Check the code from the SMS and confirm the phone number. */
+export async function cloudPhoneVerify(phone: string, token: string) {
+  const r = await fetch(`${URL_}/auth/v1/verify`, { method: "POST", headers: authHeaders(), body: JSON.stringify({ type: "phone_change", phone, token }) });
+  if (!r.ok) throw await authFail(r);
+}
+
 /* ---------- data calls ---------- */
 const headers = (extra: Record<string, string> = {}) => ({
   apikey: KEY, Authorization: `Bearer ${session?.access_token || KEY}`, "Content-Type": "application/json", ...extra,
@@ -205,6 +250,17 @@ export function watchDoc(path: string, cb: (data: Row | null) => void): Unsubscr
     cb, path,
   );
 }
+/** Like watchCollection, but keeps each record's id (for lists keyed by account id). */
+export function watchCollectionRows(name: string, cb: (rows: { id: string; data: Row }[]) => void): Unsubscribe {
+  return poll(
+    async () => ((await rest(`docs?select=id,data&collection=eq.${q(name)}&limit=1000`)) as { id: string; data: Row }[] || []),
+    cb, name,
+  );
+}
+/** Poll a database function that takes no arguments (see supabase/schema.sql). */
+export function watchRpc<T>(name: string, cb: (v: T) => void): Unsubscribe {
+  return poll(() => cloudRpc<T>(name, {}), cb, name);
+}
 
 /* ---------- writing ---------- */
 async function upsert(rows: Row[]) {
@@ -214,6 +270,11 @@ async function upsert(rows: Row[]) {
 export async function cloudSet(name: string, id: string, data: Row) {
   if (!cloudEnabled) return;
   try { await upsert([{ collection: name, id, uid: uidNow || null, data: clean(data) }]); } catch (e) { console.warn("save " + name, e); }
+}
+/** Save one record and throw if it is refused, for steps the person must know about. The owner defaults to the signed-in person. */
+export async function cloudSave(name: string, id: string, data: Row, owner: string = uidNow) {
+  if (!cloudEnabled) throw new Error("offline");
+  await upsert([{ collection: name, id, uid: owner || null, data: clean(data) }]);
 }
 export async function cloudDelete(name: string, id: string) {
   if (!cloudEnabled) return;

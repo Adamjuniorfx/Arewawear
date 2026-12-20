@@ -34,7 +34,7 @@ $$;
 create or replace function public.can_read(c text, row_uid uuid, row_data jsonb)
 returns boolean language sql stable security definer set search_path = public as $$
   select public.is_admin()
-    or c in ('products', 'tailors', 'stores', 'posts', 'reviews', 'config', 'queue')
+    or c in ('products', 'tailors', 'stores', 'posts', 'reviews', 'config', 'queue', 'badges')
     or (auth.uid() is not null and row_uid = auth.uid())
     or (c = 'orders' and exists (
           select 1 from jsonb_array_elements(row_data->'items') it
@@ -52,6 +52,10 @@ returns boolean language sql stable security definer set search_path = public as
     or (c = 'orders' and exists (
           select 1 from jsonb_array_elements(row_data->'items') it
           where it->>'seller' in (select public.my_shop_names())))
+    or (c = 'id_checks' and row_uid = auth.uid() and row_data->>'status' in ('pending', 'rejected'))
+    or (c = 'id_photos' and row_uid = auth.uid() and not exists (
+          select 1 from public.docs d
+          where d.collection = 'id_checks' and d.id = row_uid::text and d.data->>'status' = 'approved'))
   );
 $$;
 
@@ -125,9 +129,28 @@ begin
 end;
 $$;
 
--- anonymous visitors need the right to call these (they are safe: they reveal nothing beyond what is needed)
+-- sign-up and sign-in checks run before anyone is signed in, so anonymous visitors may call these two
 grant execute on function public.account_conflict(text, text, text) to anon, authenticated;
 grant execute on function public.login_email(text, text) to anon, authenticated;
-grant execute on function public.my_shop_names() to anon, authenticated;
+-- these are for signed-in people only
+grant execute on function public.my_shop_names() to authenticated;
 grant execute on function public.rename_shop(text, text) to authenticated;
-grant execute on function public.is_admin() to anon, authenticated;
+grant execute on function public.is_admin() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Verification: an admin-approved badge, ID checks and ID photos.
+--  badges     everyone can read; only admins write (a person cannot award themselves a badge).
+--  id_checks  the owner and admins read; the owner can send or replace it only while it is
+--             pending or rejected, never once an admin has approved it.
+--  id_photos  the owner and admins read; the owner cannot replace the photo after approval.
+-- admin_verification() tells admins which accounts confirmed their email and phone (true/false only).
+-- ---------------------------------------------------------------------------
+create or replace function public.admin_verification()
+returns table (uid uuid, email_ok boolean, phone_ok boolean)
+language sql stable security definer set search_path = public, auth as $$
+  select u.id, u.email_confirmed_at is not null, u.phone_confirmed_at is not null
+  from auth.users u
+  where public.is_admin();
+$$;
+revoke all on function public.admin_verification() from public, anon;
+grant execute on function public.admin_verification() to authenticated;

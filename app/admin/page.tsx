@@ -1,6 +1,6 @@
 "use client";
 
-import { adminLogin, adminLogout } from "../cloud";
+import { adminLogin, adminLogout, cloudDelete, cloudFetchDoc, cloudSave, watchCollectionRows, watchRpc } from "../cloud";
 import { useAuthUser } from "../auth";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -62,6 +62,45 @@ export default function Admin() {
   const [bad, setBad] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [tab, setTab] = useState<Tab>("dashboard");
+  // Verification on the Users tab. Badges and ID checks are keyed by account id. Email and phone flags come from an admin-only database function.
+  const [badgeMap, setBadgeMap] = useState<Record<string, boolean>>({});
+  const [idMap, setIdMap] = useState<Record<string, string>>({});
+  const [verifyMap, setVerifyMap] = useState<Record<string, { email_ok: boolean; phone_ok: boolean }>>({});
+  const [idReview, setIdReview] = useState<{ uid: string; photo: string | null } | null>(null);
+  const [idReviewErr, setIdReviewErr] = useState("");
+  useEffect(() => {
+    if (!cl.enabled || !authed || tab !== "users") return;
+    const u1 = watchCollectionRows("badges", rows => setBadgeMap(Object.fromEntries(rows.map(r => [r.id, !!r.data.approved] as const))));
+    const u2 = watchCollectionRows("id_checks", rows => setIdMap(Object.fromEntries(rows.map(r => [r.id, String(r.data.status || "")] as const))));
+    const u3 = watchRpc<{ uid: string; email_ok: boolean; phone_ok: boolean }[]>("admin_verification", list => setVerifyMap(Object.fromEntries((list || []).map(x => [x.uid, x] as const))));
+    return () => { u1(); u2(); u3(); };
+  }, [cl.enabled, authed, tab]);
+  async function toggleBadge(uid: string, on: boolean) {
+    try {
+      if (on) await cloudSave("badges", uid, { approved: true, date: new Date().toISOString() }, uid);
+      else await cloudDelete("badges", uid);
+    } catch { alert("Could not save the badge. Try again."); }
+  }
+  async function openIdReview(uid: string) {
+    setIdReviewErr("");
+    try { const d = await cloudFetchDoc("id_photos", uid); setIdReview({ uid, photo: (d?.photo as string) || null }); }
+    catch { setIdReviewErr("Could not load the photo. Try again."); }
+  }
+  async function decideIdCheck(uid: string, status: "approved" | "rejected") {
+    try { await cloudSave("id_checks", uid, { status, date: new Date().toISOString() }, uid); setIdReview(null); }
+    catch { setIdReviewErr("Could not save the decision. Try again."); }
+  }
+  function verifyRow(uid: string) {
+    const v = verifyMap[uid]; const st = idMap[uid]; const badge = badgeMap[uid];
+    return (
+      <div className="ad-verify">
+        <span className={v?.email_ok ? "ok" : ""}>{v?.email_ok ? "✓" : "○"} Email</span>
+        <span className={v?.phone_ok ? "ok" : ""}>{v?.phone_ok ? "✓" : "○"} Phone</span>
+        <span className={badge ? "ok" : ""}>{badge ? "✓" : "○"} Badge</span>
+        <span className={st === "approved" ? "ok" : st === "pending" ? "wait" : ""}>ID: {st || "not sent"}</span>
+      </div>
+    );
+  }
   const [toast, setToast] = useState("");
   const [pForm, setPForm] = useState<Product | null>(null);
   const [tForm, setTForm] = useState<{ idx: number; t: Tailor } | null>(null);
@@ -378,10 +417,24 @@ export default function Admin() {
                 <div className="ad-order" key={a.id}>
                   <div className="ad-order-h"><div><strong>{a.username}</strong><small>{a.role} · joined {fmtDate(a.date)}</small></div><strong>{[a.state, a.country].filter(Boolean).join(", ")}</strong></div>
                   <p style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.7 }}>{a.email}<br />{a.phone}<br />Born {a.dob}<br />{a.address}{a.city ? `, ${a.city}` : ""}</p>
+                  {verifyRow(a.id)}
                   <div className="ad-order-f">
                     <a className="ad-btn" href={`tel:+${a.phone.replace(/\D/g, "")}`}>Call</a>
+                    <button className="ad-btn" onClick={() => toggleBadge(a.id, !badgeMap[a.id])}>{badgeMap[a.id] ? "Remove badge" : "Approve badge"}</button>
+                    {idMap[a.id] && <button className="ad-btn" onClick={() => openIdReview(a.id)}>Review ID</button>}
                     <button className="danger" onClick={() => { if (confirm("Delete this account?")) users.remove(a.id); }}>Delete</button>
                   </div>
+                  {idReview?.uid === a.id && (
+                    <div className="ad-review">
+                      {idReview.photo ? <img src={idReview.photo} alt={`ID photo of ${a.username}`} /> : <div className="ad-empty">No ID photo found.</div>}
+                      {idReviewErr && <div className="ad-empty">{idReviewErr}</div>}
+                      <div className="ad-order-f">
+                        <button className="ad-btn" onClick={() => decideIdCheck(a.id, "approved")}>Approve ID</button>
+                        <button className="danger" onClick={() => decideIdCheck(a.id, "rejected")}>Reject ID</button>
+                        <button className="ad-btn" onClick={() => setIdReview(null)}>Close</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}</div>}
           </section>
