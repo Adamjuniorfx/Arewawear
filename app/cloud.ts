@@ -10,6 +10,7 @@
  * Live updates use a short poll (every 4 seconds) rather than a websocket.
  */
 import { useEffect, useState } from "react";
+import { pinFollow, pinLockedNow } from "./pin";
 
 const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
@@ -48,6 +49,7 @@ function saveSession(s: Session | null) {
   uidNow = s ? (s.user?.id || uidOf(s.access_token)) : "";
   emailNow = s?.user?.email;
   try { s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY); } catch {}
+  pinFollow(s); // keep the token saved under the PIN current
 }
 const authPost = async (path: string, body: unknown) => {
   const r = await fetch(`${URL_}/auth/v1${path}`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -58,6 +60,7 @@ const authPost = async (path: string, body: unknown) => {
 
 /** Refresh the sign-in token shortly before it expires. */
 async function fresh() {
+  if (pinLockedNow()) return; // locked: leave the saved token alone until the PIN is entered
   if (!session?.refresh_token || !session.expires_at || session.expires_at - 60 > Date.now() / 1000) return;
   try {
     const j = await fetch(`${URL_}/auth/v1/token?grant_type=refresh_token`, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: session.refresh_token }) }).then(r => r.json());
@@ -103,6 +106,7 @@ export function useAuth() {
   return { ready, uid: uidNow, isAdmin: isAdminNow, email: emailNow };
 }
 export const myUid = () => uidNow;
+export const cloudIsAdmin = () => isAdminNow;
 
 /* ---------- accounts (Supabase sign-in) ---------- */
 /** Create a sign-in. Returns the new user id. Fails if email confirmation is still on in Supabase. */
@@ -221,6 +225,7 @@ function poll<T>(load: () => Promise<T>, cb: (v: T) => void, label: string): Uns
   let alive = true;
   let last = "";
   const run = async () => {
+    if (pinLockedNow()) return; // no reads while the app is locked
     try {
       const v = await load();
       const s = JSON.stringify(v);

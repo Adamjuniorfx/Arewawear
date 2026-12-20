@@ -7,8 +7,8 @@
  * rest of the app the same. Passwords are never stored as plain text.
  */
 import { useCallback, useEffect, useState } from "react";
-import { cloudEnabled, useAuth as useCloudAuth, cloudSignUp, cloudSignIn, cloudSignOut, cloudRpc, cloudSet, cloudDelete, cloudFetchDoc, cloudSnapshot, cloudRestore, myUid, watchCollection, watchDoc, type Row } from "./cloud";
-import { pinAvailable, pinName, pinUnlock, pinResave, pinForget, requestPinSignOut } from "./pin";
+import { cloudEnabled, useAuth as useCloudAuth, cloudSignUp, cloudSignIn, cloudSignOut, cloudRpc, cloudSet, cloudDelete, cloudFetchDoc, cloudSnapshot, cloudRestore, cloudIsAdmin, myUid, watchCollection, watchDoc, type Row } from "./cloud";
+import { pinAvailable, pinName, pinSaved, pinUnlock, pinResave, pinForget, pinSetLocked, pinSetupRequest, requestPinSignOut } from "./pin";
 
 export type Role = "buyer" | "seller" | "tailor";
 export type Account = {
@@ -67,6 +67,47 @@ export function validate(d: SignUp): AuthErr | null {
   return null;
 }
 
+/**
+ * Sign in with email or phone and password (cloud). The PIN saved on this phone belonged to the
+ * previous sign-in, so it is removed and the app offers a new one.
+ */
+export async function signInWithEmail(ident: string, password: string): Promise<{ ok: true; account: Account } | { ok: false; err: AuthErr }> {
+  const q = ident.trim().toLowerCase(); const qp = normPhone(ident);
+  let email: string | null = null;
+  try { email = await cloudRpc<string | null>("login_email", { p_ident: q, p_phone: qp.length >= 8 ? qp : "" }); } catch {}
+  if (!email) return { ok: false, err: "login" };
+  let uid = "";
+  try { uid = await cloudSignIn(email, password); } catch { return { ok: false, err: "login" }; }
+  const mine = await cloudFetchDoc("accounts", uid);
+  if (!mine) { await cloudSignOut(); return { ok: false, err: "login" }; }
+  const account: Account = { ...(mine as Account), id: uid };
+  pinForget();
+  pinSetLocked(false);
+  if (pinAvailable() && !cloudIsAdmin()) pinSetupRequest(true, account.username);
+  return { ok: true, account };
+}
+
+/** Sign back in with the PIN saved on this phone (Android app only). The app stays locked until this works. */
+export async function cloudUnlockPin(pin: string): Promise<PinLogin> {
+  const r = await pinUnlock(pin);
+  if (r.status === "wrong") return { ok: false, err: "pinwrong", left: r.left };
+  if (r.status !== "ok") { await cloudSignOut(); return { ok: false, err: r.status === "locked" ? "pinlocked" : "pinnone" }; }
+  // A network failure keeps the saved PIN; only a refused token removes it.
+  const back = await cloudRestore(r.payload.rt);
+  if (back === "offline") return { ok: false, err: "pinoffline" };
+  if (back === "expired") { pinForget(); await cloudSignOut(); return { ok: false, err: "pinexpired" }; }
+  // The server issued a new refresh token and the old one is used up, so save the new one under the same PIN.
+  const snap = cloudSnapshot();
+  if (snap) await pinResave({ rt: snap.refresh_token, email: snap.email, label: r.payload.label });
+  const me = myUid();
+  let mine: Row | null = null;
+  try { mine = await cloudFetchDoc("accounts", me); }
+  catch { return { ok: false, err: "pinoffline" }; }
+  if (!mine) { pinForget(); await cloudSignOut(); return { ok: false, err: "pinexpired" }; }
+  pinSetLocked(false);
+  return { ok: true, account: { ...(mine as Account), id: me } };
+}
+
 /** Accounts on Supabase (when the backend is connected). The account id is the Supabase user id. */
 function useCloudAccounts() {
   const c = useCloudAuth();
@@ -99,49 +140,19 @@ function useCloudAccounts() {
       id, role: d.role, email, phone, username, dob: d.dob, address: d.address.trim(), country: d.country.trim(), state: (d.state ?? "").trim(), city: (d.city ?? "").trim(),
       passHash: "", date: new Date().toISOString(),
     };
-    pinForget(); // a new account replaces the sign-in saved on this phone
+    pinForget(); // a new account replaces the PIN saved on this phone
     await cloudSet("accounts", id, { ...acc, id });
+    if (pinAvailable() && !cloudIsAdmin()) pinSetupRequest(true, username); // offer a PIN for this phone
     return { ok: true, account: acc };
   }
-  async function login(ident: string, password: string): Promise<{ ok: true; account: Account } | { ok: false; err: AuthErr }> {
-    const q = ident.trim().toLowerCase(); const qp = normPhone(ident);
-    let email: string | null = null;
-    try { email = await cloudRpc<string | null>("login_email", { p_ident: q, p_phone: qp.length >= 8 ? qp : "" }); } catch {}
-    if (!email) return { ok: false, err: "login" };
-    let uid = "";
-    try { uid = await cloudSignIn(email, password); } catch { return { ok: false, err: "login" }; }
-    const mine = await cloudFetchDoc("accounts", uid);
-    if (!mine) { cloudSignOut(); return { ok: false, err: "login" }; }
-    pinForget(); // signed in with a password: the PIN saved on this phone is replaced at the next sign-out
-    return { ok: true, account: { ...(mine as Account), id: uid } };
-  }
-  /** Sign back in with the PIN saved on this phone (Android app only). */
-  async function unlockPin(pin: string): Promise<PinLogin> {
-    const r = await pinUnlock(pin);
-    if (r.status === "wrong") return { ok: false, err: "pinwrong", left: r.left };
-    if (r.status !== "ok") return { ok: false, err: r.status === "locked" ? "pinlocked" : "pinnone" };
-    // A network failure keeps the saved PIN; only a refused token removes it.
-    const back = await cloudRestore(r.payload.rt);
-    if (back === "offline") return { ok: false, err: "pinoffline" };
-    if (back === "expired") { pinForget(); await cloudSignOut(); return { ok: false, err: "pinexpired" }; }
-    // The server issued a new refresh token and the old one is used up, so save the new one under the same PIN.
-    const snap = cloudSnapshot();
-    if (snap) await pinResave({ rt: snap.refresh_token, email: snap.email, label: r.payload.label });
-    const me = myUid();
-    let mine: Row | null = null;
-    try { mine = await cloudFetchDoc("accounts", me); }
-    catch { await cloudSignOut(); return { ok: false, err: "pinoffline" }; }
-    if (!mine) { pinForget(); await cloudSignOut(); return { ok: false, err: "pinexpired" }; }
-    return { ok: true, account: { ...(mine as Account), id: me } };
-  }
-  /** Sign out. On the Android app, first offer to keep this sign-in on the phone behind a PIN. */
+  /** Sign out. On the Android app, if a PIN is set, first ask whether to keep it on the phone. */
   const logout = () => {
-    if (!c.isAdmin && pinAvailable() && cloudSnapshot()) requestPinSignOut(profile?.username || "");
+    if (!c.isAdmin && pinSaved() && cloudSnapshot()) requestPinSignOut();
     else cloudSignOut();
   };
   const remove = (id: string) => { cloudDelete("accounts", id); };
 
-  return { ready: c.ready, account: profile, accounts, register, login, logout, remove, pinName: pinName(), unlockPin };
+  return { ready: c.ready, account: profile, accounts, register, login: signInWithEmail, logout, remove, pinName: pinName(), unlockPin: cloudUnlockPin };
 }
 
 export function useAuthUser() {

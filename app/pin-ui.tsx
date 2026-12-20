@@ -1,13 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
 import { dict } from "./i18n";
-import { cloudSignOut, cloudSnapshot } from "./cloud";
-import { SIGNOUT_EVT, pinCreate, pinForget, pinHeld, pinResave, pinSaved, pinUnlock, type PinPayload } from "./pin";
+import { cloudSnapshot } from "./cloud";
+import { pinAvailable, pinCreate, pinForget, pinSaved, pinSetupRequest, pinVersionNow, subscribePin } from "./pin";
 
 type T = (typeof dict)["en"];
-type Step = "keep" | "enter" | "create" | "confirm";
 
 /** The 4-digit pad. Calls onComplete once four digits are typed. Give it a new `key` to clear it. */
 export function PinPad({ onComplete, busy }: { key?: number; onComplete: (pin: string) => void; busy?: boolean }) {
@@ -36,119 +34,53 @@ export function PinPad({ onComplete, busy }: { key?: number; onComplete: (pin: s
   );
 }
 
-function readLang(): "en" | "ha" {
-  try { return localStorage.getItem("arewawear-lang") === "ha" ? "ha" : "en"; } catch { return "en"; }
-}
-
-/**
- * Opens when someone signs out on the Android app. Keeps the sign-in on this phone behind a PIN,
- * or signs out without saving it. Mounted once in the root layout.
- */
-export function PinSignOut() {
-  const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<Step>("keep");
-  const [who, setWho] = useState("");
+/** Set a PIN for this phone: type it, type it again, then save it. Used after the first sign-in and from the profile. */
+export function PinSetup({ t, label, onDone, onSkip }: { t: T; label: string; onDone: () => void; onSkip?: () => void }) {
   const [first, setFirst] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [pinKey, setPinKey] = useState(0);
-  const [lang, setLang] = useState<"en" | "ha">("en");
-  const t: T = dict[lang];
-
-  useEffect(() => {
-    const ask = (e: Event) => {
-      if (!cloudSnapshot()) { cloudSignOut(); return; }
-      setWho((e as CustomEvent<string>).detail || "");
-      setLang(readLang());
-      setFirst(""); setErr(""); setBusy(false); setPinKey(k => k + 1);
-      setStep(pinSaved() ? (pinHeld() ? "keep" : "enter") : "create");
-      setOpen(true);
-    };
-    window.addEventListener(SIGNOUT_EVT, ask);
-    return () => window.removeEventListener(SIGNOUT_EVT, ask);
-  }, []);
-
-  // Read the current sign-in when it is needed, since the token can refresh while this is open.
-  const payload = (): PinPayload | null => {
-    const snap = cloudSnapshot();
-    return snap ? { rt: snap.refresh_token, email: snap.email, label: who || snap.email } : null;
-  };
   const again = () => { setErr(""); setPinKey(k => k + 1); };
-  const finish = () => { setOpen(false); cloudSignOut(); };
-  const failed = () => { setBusy(false); setErr(t.pinFail); again(); };
 
-  async function keep() {
+  async function save(pin: string) {
     setBusy(true);
     try {
-      const p = payload();
-      if (p) await pinResave(p);
-      finish();
-    } catch { failed(); }
+      const snap = cloudSnapshot();
+      if (!snap) throw new Error("no sign-in");
+      await pinCreate(pin, { rt: snap.refresh_token, email: snap.email, label: label || snap.email });
+      onDone();
+    } catch { setBusy(false); setErr(t.pinFail); again(); }
   }
-  async function enter(pin: string) {
-    setBusy(true); setErr("");
-    try {
-      const r = await pinUnlock(pin);
-      if (r.status === "wrong") { setErr(t.pinWrong.replace("{n}", String(r.left))); setBusy(false); again(); return; }
-      if (r.status === "ok") { const p = payload(); if (p) await pinResave(p); }
-      finish(); // re-saved, or the saved PIN is gone (locked after 5 wrong tries): sign out either way
-    } catch { failed(); }
+  function typed(pin: string) {
+    if (!first) { setFirst(pin); again(); return; }
+    if (pin !== first) { setFirst(""); setErr(t.pinMismatch); again(); return; }
+    save(pin);
   }
-  function createFirst(pin: string) { setFirst(pin); setErr(""); setStep("confirm"); again(); }
-  async function createConfirm(pin: string) {
-    if (pin !== first) { setErr(t.pinMismatch); setFirst(""); setStep("create"); again(); return; }
-    setBusy(true);
-    try {
-      const p = payload();
-      if (p) await pinCreate(first, p);
-      finish();
-    } catch { failed(); }
-  }
-  const startAgain = () => { setFirst(""); setStep("create"); setErr(""); again(); };
-  const skip = () => { pinForget(); finish(); };
-  const close = () => setOpen(false);
 
-  if (!open) return null;
   return (
-    <div className="modal-backdrop chat-bd pin-bd" onClick={busy ? undefined : close}>
-      <div className="au pin-sheet" onClick={e => e.stopPropagation()}>
-        <div className="au-h">
-          <strong>{t.soTitle}</strong>
-          <button onClick={close} disabled={busy} aria-label="Close"><X size={20} /></button>
-        </div>
-        <div className="au-body pin-body">
-          {step === "keep" && (
-            <div className="pin-login">
-              <h2>{t.soKeepTitle}</h2>
-              <p className="au-note">{t.soKeepSub}</p>
-              <button className="primary-btn" disabled={busy} onClick={keep}>{t.soKeep}</button>
-              <button className="outline-btn" disabled={busy} onClick={skip}>{t.soRemove}</button>
-            </div>
-          )}
-          {step === "enter" && (
-            <div className="pin-login">
-              <h2>{t.soEnterTitle}</h2>
-              <p className="au-note">{t.soEnterSub}</p>
-              <PinPad key={pinKey} onComplete={enter} busy={busy} />
-              {busy && <p className="au-note">{t.veBusy}</p>}
-              {err && <div className="au-err">{err}</div>}
-              <button className="outline-btn" disabled={busy} onClick={skip}>{t.soSkip}</button>
-            </div>
-          )}
-          {(step === "create" || step === "confirm") && (
-            <div className="pin-login">
-              <h2>{step === "create" ? t.pinCreateTitle : t.pinConfirmTitle}</h2>
-              <p className="au-note">{step === "create" ? t.pinCreateSub : t.pinConfirmSub}</p>
-              <PinPad key={pinKey} onComplete={step === "create" ? createFirst : createConfirm} busy={busy} />
-              {busy && <p className="au-note">{t.veBusy}</p>}
-              {err && <div className="au-err">{err}</div>}
-              {step === "confirm" && <button className="outline-btn" disabled={busy} onClick={startAgain}>{t.pinStartAgain}</button>}
-              <button className="outline-btn" disabled={busy} onClick={skip}>{t.soSkip}</button>
-            </div>
-          )}
-          <button className="au-back pin-cancel" disabled={busy} onClick={close}>{t.soCancel}</button>
-        </div>
-      </div>
+    <div className="pin-login">
+      <h2>{first ? t.pinConfirmTitle : t.pinCreateTitle}</h2>
+      <p className="au-note">{first ? t.pinConfirmSub : t.pinCreateSub}</p>
+      <PinPad key={pinKey} onComplete={typed} busy={busy} />
+      {busy && <p className="au-note">{t.veBusy}</p>}
+      {err && <div className="au-err">{err}</div>}
+      {first && <button type="button" className="outline-btn" disabled={busy} onClick={() => { setFirst(""); again(); }}>{t.pinStartAgain}</button>}
+      {onSkip && <button type="button" className="outline-btn" disabled={busy} onClick={onSkip}>{t.pinSetupSkip}</button>}
+    </div>
+  );
+}
+
+/** Profile section: the PIN on this phone. Only on the Android app. */
+export function PinCard({ t, label }: { t: T; label: string }) {
+  useSyncExternalStore(subscribePin, pinVersionNow, () => 0);
+  if (!pinAvailable()) return null;
+  const on = pinSaved();
+  return (
+    <div className="pin-card">
+      <strong>{t.pinCardTitle}</strong>
+      <p className="au-note">{on ? t.pinCardOn : t.pinCardOff}</p>
+      <button type="button" className="outline-btn" onClick={() => pinSetupRequest(true, label)}>{on ? t.pinChange : t.pinSetUp}</button>
+      {on && <button type="button" className="outline-btn" onClick={() => pinForget()}>{t.pinTurnOff}</button>}
     </div>
   );
 }

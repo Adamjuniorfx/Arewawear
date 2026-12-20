@@ -4,7 +4,7 @@ import { useState } from "react";
 import { X, ShoppingBag, Store, Scissors, ArrowRight } from "lucide-react";
 import { dict } from "./i18n";
 import { COUNTRIES, NG_STATES, ROLES, type Account, type AuthErr, type PinLogin, type Role, useAuthUser } from "./auth";
-import { PinPad } from "./pin-ui";
+import { PinCard, PinPad } from "./pin-ui";
 import { VerifyPanel } from "./verify";
 import { cloudEnabled } from "./cloud";
 
@@ -84,6 +84,7 @@ export function AuthSheet({ t, auth, mode: start, presetRole, onClose, onOpenSho
               </dl>
               {auth.account.role !== "buyer" && <button className="primary-btn" onClick={() => onOpenShop(auth.account!.role)}>{auth.account.role === "seller" ? t.auOpenStore : t.auOpenShop} <ArrowRight size={17} /></button>}
               {!cloudEnabled && <p className="au-note">{t.auLocalNote}</p>}
+              <PinCard t={t} label={auth.account.username} />
               <VerifyPanel t={t} account={auth.account} />
               <button className="outline-btn" onClick={() => { auth.logout(); onClose(); }}>{t.auSignOut}</button>
             </div>
