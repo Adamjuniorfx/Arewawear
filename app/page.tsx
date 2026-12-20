@@ -48,6 +48,7 @@ export default function Home() {
   const [sort, setSort] = useState(0);
   const [onlySaved, setOnlySaved] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const [ordersTab, setOrdersTab] = useState<"orders" | "sewing">("orders");
   const [openOrder, setOpenOrder] = useState<string | null>(null);
   // checkout after an order is placed: payment, sew question, find a tailor or delivery confirmation
   const [checkout, setCheckout] = useState<{ order: Order; step: CheckoutStep } | null>(null);
@@ -202,7 +203,8 @@ export default function Home() {
           {account?.role === "seller" && <button className="drawer-link acct" onClick={() => { setMobileMenu(false); go("/seller/"); }}><Store size={18} /> {t.auOpenStore} <ArrowRight size={15} /></button>}
           {account?.role === "tailor" && <button className="drawer-link acct" onClick={() => { setMobileMenu(false); go("/tailor/"); }}><Scissors size={18} /> {t.auOpenShop} <ArrowRight size={15} /></button>}
           <button className="drawer-link acct" onClick={() => openAuth(account ? "profile" : "signup")}><User size={18} /> {account ? t.auHi.replace("{name}", account.username) : t.auCreate + " / " + t.auSignIn} <ArrowRight size={15} /></button>
-          {account && <button className="drawer-link acct" onClick={() => { setMobileMenu(false); setOpenOrder(null); setOrdersOpen(true); }}><Package size={18} /> {t.myOrders} <ArrowRight size={15} /></button>}
+          {account && <button className="drawer-link acct" onClick={() => { setMobileMenu(false); setOpenOrder(null); setOrdersTab("orders"); setOrdersOpen(true); }}><Package size={18} /> {t.myOrders} <ArrowRight size={15} /></button>}
+          {account && <button className="drawer-link acct" onClick={() => { setMobileMenu(false); setOpenOrder(null); setOrdersTab("sewing"); setOrdersOpen(true); }}><Scissors size={18} /> {t.mySewing} <ArrowRight size={15} /></button>}
         </div>
 
         <div className="drawer-group">
@@ -599,7 +601,7 @@ export default function Home() {
               />
             ) : (
               <>
-                {mySewn.length > 0 && <>
+                {ordersTab === "sewing" && mySewn.length > 0 && <>
                   <div className="eyebrow"><span /> {t.mySewnCloth}</div>
                   <div className="sewn-grid">
                     {mySewn.map(j => (
@@ -610,8 +612,9 @@ export default function Home() {
                     ))}
                   </div>
                 </>}
+                {ordersTab === "orders" && <>
                 <div className="eyebrow"><span /> {t.myOrders}</div>
-                {myOrders.length === 0 && mySewing.length === 0 && <p>{t.noMyOrders}</p>}
+                {myOrders.length === 0 && <p>{t.noMyOrders}</p>}
                 {myOrders.map(o => (
                   <div key={o.id} className="my-order">
                     <div className="mo-head"><strong>{new Date(o.date).toLocaleDateString("en-NG")}</strong><span className={"mo-status " + o.status}>{t.orderStatus[o.status]}</span></div>
@@ -621,8 +624,10 @@ export default function Home() {
                     <button type="button" className="outline-btn full" onClick={() => setOpenOrder(o.id)}>{t.osView}</button>
                   </div>
                 ))}
-                {mySewing.length > 0 && <>
+                </>}
+                {ordersTab === "sewing" && <>
                   <div className="eyebrow"><span /> {t.mySewing}</div>
+                  {mySewing.length === 0 && <p>{t.noMySewing}</p>}
                   {mySewing.map(j => {
                     const flow: JobStatus[] = JOB_STATUSES.filter(s => s !== "cancelled");
                     const cur = flow.indexOf(j.status);
@@ -659,7 +664,7 @@ export default function Home() {
           onYes={() => setCheckout({ ...checkout, step: "tailor" })}
           onNo={() => setCheckout({ ...checkout, step: "done" })}
           onChoose={tl => { setCheckout(null); setViewTailor(tl); }}
-          onViewOrders={() => { setCheckout(null); setOpenOrder(null); setOrdersOpen(true); }}
+          onViewOrders={() => { setCheckout(null); setOpenOrder(null); setOrdersTab("orders"); setOrdersOpen(true); }}
           onClose={() => setCheckout(null)}
         />
       )}
