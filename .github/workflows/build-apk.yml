@@ -42,6 +42,9 @@ jobs:
             npx cap add android
           fi
 
+      - name: Apply the app icon and splash screen from resources/
+        run: npm run assets
+
       - name: Copy the web app into the Android project
         run: npx cap sync android
 
