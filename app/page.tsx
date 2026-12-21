@@ -5,7 +5,7 @@ import OrderStatus from "./order-status";
 import { useEffect, useState } from "react";
 import {
   Search, ShoppingBag, MapPin, Star, ArrowRight, ArrowUpRight, Scissors, ShieldCheck, Menu, X,
-  SlidersHorizontal, Heart, CheckCircle2, Sparkles, Shirt, Crown, Truck, Plus, Minus, Trash2, MessageCircle, User, Store, Layers, Phone, Package,
+  SlidersHorizontal, Heart, CheckCircle2, Sparkles, Shirt, Crown, Truck, Plus, Minus, Trash2, MessageCircle, User, Store, Layers, Phone, Package, Type,
 } from "lucide-react";
 import { dict, type Lang } from "./i18n";
 import { px, useStore, normTailor, tailorQueue, tailorRating, JOB_STATUSES, type JobStatus, type Order, type Product, type Tailor, type TrackStep } from "./store";
@@ -36,6 +36,9 @@ export default function Home() {
   const [saved, setSaved] = useState<number[]>([]);
   const emptyForm = { name: "", phone: "", location: "", garment: "", details: "", tailor: "", chest: "", waist: "", shoulder: "", sleeve: "", length: "" };
   const [form, setForm] = useState(emptyForm);
+  const emptyMono = { name: "", phone: "", location: "", item: "", initials: "", way: "embroidery", tailor: "", details: "" };
+  const [monoOpen, setMonoOpen] = useState(false);
+  const [monoForm, setMonoForm] = useState(emptyMono);
   const [lines, setLines] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [ord, setOrd] = useState({ name: "", phone: "", address: "", delivery: "pickup" as "pickup" | "delivery", pay: "transfer" as "transfer" | "cash" });
@@ -175,6 +178,23 @@ export default function Home() {
     setForm(emptyForm);
   }
 
+  // Monogram request: the same request store as Custom tailoring, so it shows up in the admin requests list
+  function openMono() {
+    setMobileMenu(false);
+    if (account) setMonoForm(f => ({ ...f, name: f.name || account.username, phone: f.phone || account.phone, location: f.location || [account.city, account.state].filter(Boolean).join(", ") || account.address }));
+    setMonoOpen(true);
+  }
+
+  function submitMono(e: React.FormEvent) {
+    e.preventDefault();
+    const how = monoForm.way === "stamp" ? t.monoStamp : t.monoEmb;
+    const extra = monoForm.details.trim();
+    addRequest({ name: monoForm.name, phone: monoForm.phone, location: monoForm.location, garment: `Monogram: ${monoForm.item.trim()}`, tailor: monoForm.tailor, measurements: "", details: `${t.monoInit}: ${monoForm.initials} (${how})${extra ? " — " + extra : ""}` });
+    setNotice(t.nMonoRequest);
+    setMonoOpen(false);
+    setMonoForm(emptyMono);
+  }
+
   function goShop(cat?: string) {
     if (cat) setCategory(cat);
     document.getElementById("shop")?.scrollIntoView({ behavior: "smooth" });
@@ -233,6 +253,9 @@ export default function Home() {
           ))}
           <button className="drawer-link" onClick={() => { setMobileMenu(false); setModal(true); }}>
             <Scissors size={18} /> {t.customTailoring} <ArrowRight size={15} />
+          </button>
+          <button className="drawer-link" onClick={openMono}>
+            <Type size={18} /> {t.monoMenu} <ArrowRight size={15} />
           </button>
         </div>
 
@@ -506,6 +529,32 @@ export default function Home() {
             </fieldset>
             <label>{t.mDetails}<textarea value={form.details} onChange={e => setForm({ ...form, details: e.target.value })} placeholder={t.mDetailsPh} /></label>
             <button className="primary-btn full" type="submit">{t.mSubmit} <ArrowRight size={16} /></button>
+          </form>
+        </div>
+      )}
+
+      {monoOpen && (
+        <div className="modal-backdrop" onClick={() => setMonoOpen(false)}>
+          <form className="request-modal" onClick={e => e.stopPropagation()} onSubmit={submitMono}>
+            <button type="button" className="modal-close" onClick={() => setMonoOpen(false)} aria-label="Close"><X /></button>
+            <div className="eyebrow"><span /> {t.monoEyebrow}</div>
+            <h2>{t.monoH2}</h2>
+            <p>{t.monoP}</p>
+            <label>{t.mName}<input required value={monoForm.name} onChange={e => setMonoForm({ ...monoForm, name: e.target.value })} placeholder={t.mNamePh} /></label>
+            <label>{t.mPhone}<input required value={monoForm.phone} onChange={e => setMonoForm({ ...monoForm, phone: e.target.value })} placeholder="+234..." /></label>
+            <label>{t.mLoc}<input required value={monoForm.location} onChange={e => setMonoForm({ ...monoForm, location: e.target.value })} placeholder={t.mLocPh} /></label>
+            <label>{t.monoItem}<input required value={monoForm.item} onChange={e => setMonoForm({ ...monoForm, item: e.target.value })} placeholder={t.monoItemPh} /></label>
+            <label>{t.monoInit}<input className="mono-input" required maxLength={3} value={monoForm.initials} onChange={e => setMonoForm({ ...monoForm, initials: cleanInitials(e.target.value) })} placeholder={t.monoPh} /></label>
+            <div className="pm-label">{t.monoWay}</div>
+            <div className="size-row">{(["embroidery", "stamp"] as const).map(w => <button type="button" key={w} className={monoForm.way === w ? "size on" : "size"} onClick={() => setMonoForm({ ...monoForm, way: w })}>{w === "stamp" ? t.monoStamp : t.monoEmb}</button>)}</div>
+            <label>{t.mTailor}
+              <select value={monoForm.tailor} onChange={e => setMonoForm({ ...monoForm, tailor: e.target.value })}>
+                <option value="">—</option>
+                {tailors.map(x => <option key={x.name}>{x.name}</option>)}
+              </select>
+            </label>
+            <label>{t.mDetails}<textarea value={monoForm.details} onChange={e => setMonoForm({ ...monoForm, details: e.target.value })} placeholder={t.mDetailsPh} /></label>
+            <button className="primary-btn full" type="submit">{t.monoSubmit} <ArrowRight size={16} /></button>
           </form>
         </div>
       )}
