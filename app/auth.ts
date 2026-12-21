@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { cloudEnabled, useAuth as useCloudAuth, cloudSignUp, cloudSignIn, cloudSignOut, cloudRpc, cloudSet, cloudDelete, cloudFetchDoc, cloudSnapshot, cloudRestore, cloudIsAdmin, myUid, watchCollection, watchDoc, type Row } from "./cloud";
-import { pinAvailable, pinName, pinSaved, pinUnlock, pinResave, pinForget, pinSetLocked, pinSetupRequest, requestPinSignOut } from "./pin";
+import { pinAvailable, pinBelongsTo, pinName, pinSaved, pinUnlock, pinResave, pinForget, pinSetLocked, pinSetupRequest, requestPinSignOut } from "./pin";
 
 export type Role = "buyer" | "seller" | "tailor";
 export type Account = {
@@ -68,8 +68,8 @@ export function validate(d: SignUp): AuthErr | null {
 }
 
 /**
- * Sign in with email or phone and password (cloud). The PIN saved on this phone belonged to the
- * previous sign-in, so it is removed and the app offers a new one.
+ * Sign in with email or phone and password (cloud). The PIN saved on this phone is kept when it is
+ * this person's; another person's PIN is removed, and the app offers a new one.
  */
 export async function signInWithEmail(ident: string, password: string): Promise<{ ok: true; account: Account } | { ok: false; err: AuthErr }> {
   const q = ident.trim().toLowerCase(); const qp = normPhone(ident);
@@ -81,9 +81,11 @@ export async function signInWithEmail(ident: string, password: string): Promise<
   const mine = await cloudFetchDoc("accounts", uid);
   if (!mine) { await cloudSignOut(); return { ok: false, err: "login" }; }
   const account: Account = { ...(mine as Account), id: uid };
-  pinForget();
+  if (!pinBelongsTo(email)) {
+    pinForget();
+    if (pinAvailable() && !cloudIsAdmin()) pinSetupRequest(true, account.username);
+  }
   pinSetLocked(false);
-  if (pinAvailable() && !cloudIsAdmin()) pinSetupRequest(true, account.username);
   return { ok: true, account };
 }
 

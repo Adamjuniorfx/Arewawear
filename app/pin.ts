@@ -9,6 +9,8 @@
  *
  * The app locks when it opens, and when it comes back after LOCK_AFTER_MS in the background, until
  * the PIN is entered. While locked, the sign-in is not refreshed, so the saved token still matches.
+ * Moving between pages inside an open app does not lock again: the open state and the key are kept
+ * in the app's session storage, and both are dropped when the app locks or is closed.
  *
  * Honest limit: 4 digits is a convenience lock, not a strong password. Anyone who can copy this
  * phone's app storage can try every PIN offline. Five wrong tries remove the saved sign-in, and the
@@ -17,6 +19,8 @@
 
 const KEY = "aw-pin";
 const SESSION_KEY = "aw-supa";
+const OPEN_KEY = "aw-pin-open";
+const HELD_KEY = "aw-pin-key";
 const MAX_TRIES = 5;
 const ITERATIONS = 310000; // OWASP's recommended count for PBKDF2-SHA256
 /** The app locks again when it comes back after this long in the background. */
@@ -31,8 +35,8 @@ export type PinResult =
   | { status: "none" };
 type Vault = { v: 1; label: string; email: string; salt: string; iv: string; ct: string; fails: number };
 
-// The derived key stays in memory for this app run only.
-let held: CryptoKey | null = null;
+// The derived key, as base64 of its 32 bytes. Held for this app run, and in session storage while the app is open.
+let heldRaw: string | null = null;
 // null until the first check in this app run; then whether the app is locked.
 let locked: boolean | null = null;
 // Offer a PIN after an email sign-in, until one is created or skipped.
@@ -56,16 +60,20 @@ function unb64(s: string) {
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   return u;
 }
-async function derive(pin: string, saltB64: string): Promise<CryptoKey> {
-  const base = await crypto.subtle.importKey("raw", enc(pin), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt: unb64(saltB64), iterations: ITERATIONS, hash: "SHA-256" },
-    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"],
+/** The PIN's key as 32 raw bytes (base64). Same key material as before, so a PIN saved earlier still opens. */
+async function derive(pin: string, saltB64: string): Promise<string> {
+  const base = await crypto.subtle.importKey("raw", enc(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: unb64(saltB64), iterations: ITERATIONS, hash: "SHA-256" }, base, 256,
   );
+  return b64(bits);
 }
-async function seal(key: CryptoKey, payload: PinPayload) {
+function aesOf(raw: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey("raw", unb64(raw), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+async function seal(raw: string, payload: PinPayload) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc(JSON.stringify(payload)));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesOf(raw), enc(JSON.stringify(payload)));
   return { iv: b64(iv), ct: b64(ct) };
 }
 function readVault(): Vault | null {
@@ -84,6 +92,33 @@ function storedSignIn(): { rt: string; email: string } | null {
   return null;
 }
 
+/** Keep the key for this app run, and for this app session so a page move does not ask for the PIN again. */
+function holdKey(raw: string, salt: string) {
+  heldRaw = raw;
+  try { sessionStorage.setItem(HELD_KEY, JSON.stringify({ salt, raw })); } catch {}
+}
+function dropKey() {
+  heldRaw = null;
+  try { sessionStorage.removeItem(HELD_KEY); } catch {}
+}
+/** Restore the key kept for this app session, but only for the PIN that is saved now. */
+function restoreKey() {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(HELD_KEY) || "null");
+    const v = readVault();
+    if (s?.raw && v && s.salt === v.salt) heldRaw = s.raw;
+  } catch {}
+}
+/** The key for the saved PIN, if this run holds it. */
+function keyNow(): string | null {
+  if (locked === null) pinLockedNow();
+  return heldRaw;
+}
+/** Has this app session been unlocked (by the PIN or an email sign-in) and not locked since? */
+function openNow(): boolean {
+  try { return sessionStorage.getItem(OPEN_KEY) === "1"; } catch { return false; }
+}
+
 /** True only in the Android app (the native shell). */
 export function pinAvailable(): boolean {
   if (typeof window === "undefined" || !globalThis.crypto?.subtle) return false;
@@ -98,33 +133,39 @@ export function pinName(): string | null {
 export function pinSaved(): boolean {
   return pinAvailable() && readVault() !== null;
 }
+/** Is the PIN saved on this phone the one for this email? */
+export function pinBelongsTo(email: string): boolean {
+  const v = readVault();
+  return !!v && !!email && v.email.toLowerCase() === email.trim().toLowerCase();
+}
 /** Remove the PIN from this phone. */
 export function pinForget() {
-  held = null;
+  dropKey();
   try { localStorage.removeItem(KEY); } catch {}
   changed();
 }
 /** Set (or replace) the PIN for the signed-in person. */
 export async function pinCreate(pin: string, payload: PinPayload) {
   const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
-  const key = await derive(pin, salt);
-  const s = await seal(key, payload);
+  const raw = await derive(pin, salt);
+  const s = await seal(raw, payload);
   writeVault({ v: 1, label: payload.label, email: payload.email, salt, iv: s.iv, ct: s.ct, fails: 0 });
-  held = key;
+  holdKey(raw, salt);
   setupDue = false;
   changed();
 }
 /** Store the current sign-in again, using the key held in this run. False when no key is held. */
 export async function pinResave(payload: PinPayload): Promise<boolean> {
   const v = readVault();
-  if (!held || !v) return false;
-  const s = await seal(held, payload);
+  const raw = keyNow();
+  if (!raw || !v) return false;
+  const s = await seal(raw, payload);
   writeVault({ ...v, label: payload.label, email: payload.email, iv: s.iv, ct: s.ct, fails: 0 });
   return true;
 }
 /** Keep the saved refresh token current while the app is unlocked. Called whenever the sign-in changes. */
 export function pinFollow(s: { refresh_token?: string; user?: { email?: string } } | null) {
-  if (!held || !s?.refresh_token || !s.user?.email) return;
+  if (!keyNow() || !s?.refresh_token || !s.user?.email) return;
   const v = readVault();
   if (!v || v.email !== s.user.email) return;
   pinResave({ rt: s.refresh_token, email: s.user.email, label: v.label }).catch(() => {});
@@ -133,11 +174,11 @@ export function pinFollow(s: { refresh_token?: string; user?: { email?: string }
 export async function pinUnlock(pin: string): Promise<PinResult> {
   const v = readVault();
   if (!v) return { status: "none" };
-  let key: CryptoKey;
-  try { key = await derive(pin, v.salt); } catch { pinForget(); return { status: "none" }; }
+  let raw: string;
+  try { raw = await derive(pin, v.salt); } catch { pinForget(); return { status: "none" }; }
   let payload: PinPayload;
   try {
-    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(v.iv) }, key, unb64(v.ct));
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(v.iv) }, await aesOf(raw), unb64(v.ct));
     payload = JSON.parse(new TextDecoder().decode(plain));
   } catch {
     const fails = (v.fails || 0) + 1;
@@ -145,18 +186,29 @@ export async function pinUnlock(pin: string): Promise<PinResult> {
     writeVault({ ...v, fails });
     return { status: "wrong", left: MAX_TRIES - fails };
   }
-  held = key;
+  holdKey(raw, v.salt);
   writeVault({ ...v, fails: 0 });
   return { status: "ok", payload };
 }
 
 /** Is the app locked for its PIN right now? Decided once per app run, from the saved sign-in and PIN. */
 export function pinLockedNow(): boolean {
-  if (locked === null) locked = pinSaved() && storedSignIn() !== null;
+  if (locked === null) {
+    // A page move inside an open app keeps it open, and keeps its key.
+    const open = openNow();
+    if (open) restoreKey();
+    locked = pinSaved() && storedSignIn() !== null && !open;
+  }
   return locked;
 }
-/** Lock or unlock the app. */
+/** Lock or unlock the app. Locking drops the key, so the PIN is needed again. */
 export function pinSetLocked(on: boolean) {
+  if (on) {
+    dropKey();
+    try { sessionStorage.removeItem(OPEN_KEY); } catch {}
+  } else {
+    try { sessionStorage.setItem(OPEN_KEY, "1"); } catch {}
+  }
   if (locked !== on) { locked = on; changed(); }
 }
 /** Lock the app when it comes back from the background, if a PIN is set for a signed-in person. */
