@@ -15,7 +15,7 @@ import { AuthSheet, type AuthMode } from "./auth-sheet";
 import { go } from "./nav";
 import { CheckoutSheet, type CheckoutStep } from "./checkout";
 
-import { addLine, changeLine, cleanInitials, dropLine, isTextile, itemLine, lineKey, lineText, unitPrice, yardsOf, type CartLine } from "./lines";
+import { addLine, changeLine, cleanInitials, dropLine, isTextile, itemLine, lineText, monoOf, setLineMono, unitPrice, yardsOf, type CartLine } from "./lines";
 
 const categories = ["All", "Men's wear", "Textiles", "Women's wear", "Caps & accessories"] as const;
 
@@ -43,8 +43,6 @@ export default function Home() {
   const [viewing, setViewing] = useState<Product | null>(null);
   const [size, setSize] = useState("M");
   const [yards, setYards] = useState("1");   // Textiles: how many yards the buyer wants
-  const [mono, setMono] = useState("");      // monogram initials (letters only, max 3)
-  const [way, setWay] = useState("");        // monogram method: "embroidery" | "stamp"
   const [viewTailor, setViewTailor] = useState<Tailor | null>(null);
   const [chatTailor, setChatTailor] = useState<Tailor | null>(null);
   const [sewTailor, setSewTailor] = useState<Tailor | null>(null);
@@ -117,20 +115,26 @@ export default function Home() {
   })();
 
   const cartCount = lines.reduce((n, l) => n + l.qty, 0);
-  const cartItems = lines.map(l => ({ ...l, p: allProducts.find(x => x.id === l.id)! })).filter(l => l.p);
-  // one piece (or yard), with the monogram fee when initials were added
-  const linePrice = (l: { p: Product; mono?: string }) => unitPrice(l.p.price, l.p.monogram?.fee ?? 0, l.mono);
-  const subtotal = cartItems.reduce((n, l) => n + linePrice(l) * l.qty, 0);
-  // the open product: Textiles are bought by the yard; other items can carry a monogram
+  // idx is the line's place in the cart, so edits hit the right line even when two lines look alike.
+  // mc is the monogram this product offers now; a line's initials and method count only while it does.
+  // unit is one piece (or one yard) with the monogram fee when initials are set.
+  const cartItems = lines
+    .map((l, idx) => {
+      const p = allProducts.find(x => x.id === l.id);
+      const mc = p ? monoOf(p.type, p.monogram) : undefined;
+      const mono = mc && l.mono ? l.mono : undefined;
+      const way = mc && mono ? (mc.ways.includes(l.way ?? "") ? l.way : mc.ways[0]) : undefined;
+      return { ...l, idx, p: p!, mc, mono, way, unit: unitPrice(p?.price ?? 0, mc?.fee ?? 0, mono) };
+    })
+    .filter(l => l.p);
+  const subtotal = cartItems.reduce((n, l) => n + l.unit * l.qty, 0);
+  // the open product: Textiles are bought by the yard; monograms are chosen later, in the cart
   const vTex = viewing ? isTextile(viewing.type) : false;
   const yn = yardsOf(yards) ?? 0;
-  const monoWay = viewing?.monogram ? (viewing.monogram.ways.includes(way) ? way : viewing.monogram.ways[0] ?? "") : "";
-  const monoOut = viewing?.monogram && !vTex && mono ? mono : undefined;
-  const wayOut = monoOut ? monoWay : undefined;
 
-  // qty is pieces, or yards for Textiles; mono and way are the monogram initials and method
-  function addToCart(p: Product, sz: string, openBag = true, extra: { qty?: number; mono?: string; way?: string } = {}) {
-    setLines(ls => addLine(ls, { id: p.id, size: sz, qty: extra.qty ?? 1, mono: extra.mono, way: extra.way }));
+  // qty is pieces, or yards for Textiles
+  function addToCart(p: Product, sz: string, openBag = true, qty = 1) {
+    setLines(ls => addLine(ls, { id: p.id, size: sz, qty }));
     setNotice(fill(t.nAdded, p.name));
     setViewing(null);
     setCartOpen(openBag);
@@ -138,10 +142,10 @@ export default function Home() {
   function openProduct(p: Product) {
     setViewing(p);
     setSize(p.sizes?.length && !p.sizes.includes("M") ? p.sizes[0] : "M");
-    setYards("1"); setMono(""); setWay("");
+    setYards("1");
   }
-  const changeQty = (key: string, d: number) => setLines(ls => changeLine(ls, key, d));
-  const removeLine = (key: string) => setLines(ls => dropLine(ls, key));
+  const changeQty = (idx: number, d: number) => setLines(ls => changeLine(ls, idx, d));
+  const removeLine = (idx: number) => setLines(ls => dropLine(ls, idx));
   const toggleSave = (id: number) => setSaved(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]));
 
   function placeOrder(e: React.FormEvent) {
@@ -152,7 +156,7 @@ export default function Home() {
     setOrdErr("");
     const fee = ord.delivery === "delivery" ? settings.deliveryFee : 0;
     const total = subtotal + fee;
-    const created = addOrder({ items: cartItems.map(l => ({ name: l.p.name, size: l.size, qty: l.qty, price: linePrice(l), seller: l.p.seller, pid: l.p.id, ...(isTextile(l.p.type) ? { yard: true } : {}), ...(l.mono ? { mono: l.mono, way: l.way } : {}) })), total, by: ord.name.trim(), buyerPhone: ord.phone.trim(), buyerAddress: ord.delivery === "delivery" ? ord.address.trim() : t.ordPickup, delivery: ord.delivery, payMethod: ord.pay, fee });
+    const created = addOrder({ items: cartItems.map(l => ({ name: l.p.name, size: l.size, qty: l.qty, price: l.unit, seller: l.p.seller, pid: l.p.id, ...(isTextile(l.p.type) ? { yard: true } : {}), ...(l.mono ? { mono: l.mono, way: l.way } : {}) })), total, by: ord.name.trim(), buyerPhone: ord.phone.trim(), buyerAddress: ord.delivery === "delivery" ? ord.address.trim() : t.ordPickup, delivery: ord.delivery, payMethod: ord.pay, fee });
     setLines([]);
     setOrd({ ...ord, address: "" });
     setCartOpen(false);
@@ -516,20 +520,26 @@ export default function Home() {
         <div className="cart-list">
           {cartItems.length === 0 && <div className="empty">{t.cartEmpty}</div>}
           {cartItems.map(l => (
-            <div className="cart-line" key={lineKey(l)}>
+            <div className="cart-line" key={l.idx}>
               <img src={l.p.image} alt={l.p.name} />
               <div className="cart-info">
                 <strong>{l.p.name}</strong>
-                <small>{lineText({ ...l, yard: isTextile(l.p.type) }, lw)} · {l.p.seller}</small>
+                <small>{lineText({ size: l.size, qty: l.qty, yard: isTextile(l.p.type) }, lw)} · {l.p.seller}</small>
+                {l.mc && <div className="cart-mono">
+                  <div className="pm-label">{t.monoTitle}{l.mc.fee > 0 ? ` (+${money(l.mc.fee)})` : ""}</div>
+                  <input className="mono-input" value={l.mono ?? ""} maxLength={3} placeholder={t.monoPh} aria-label={t.monoTitle}
+                    onChange={e => setLines(ls => setLineMono(ls, l.idx, cleanInitials(e.target.value), l.way))} />
+                  {l.mono && l.mc.ways.length > 1 && <div className="size-row">{l.mc.ways.map(w => <button key={w} className={l.way === w ? "size on" : "size"} onClick={() => setLines(ls => setLineMono(ls, l.idx, l.mono ?? "", w))}>{w === "stamp" ? t.monoStamp : t.monoEmb}</button>)}</div>}
+                </div>}
                 <div className="qty">
-                  <button onClick={() => changeQty(lineKey(l), -1)} aria-label="-"><Minus size={14} /></button>
+                  <button onClick={() => changeQty(l.idx, -1)} aria-label="-"><Minus size={14} /></button>
                   <span>{l.qty}</span>
-                  <button onClick={() => changeQty(lineKey(l), 1)} aria-label="+"><Plus size={14} /></button>
+                  <button onClick={() => changeQty(l.idx, 1)} aria-label="+"><Plus size={14} /></button>
                 </div>
               </div>
               <div className="cart-right">
-                <strong>{money(linePrice(l) * l.qty)}</strong>
-                <button className="rm" onClick={() => removeLine(lineKey(l))} aria-label={t.remove}><Trash2 size={16} /></button>
+                <strong>{money(l.unit * l.qty)}</strong>
+                <button className="rm" onClick={() => removeLine(l.idx)} aria-label={t.remove}><Trash2 size={16} /></button>
               </div>
             </div>
           ))}
@@ -586,19 +596,11 @@ export default function Home() {
                 <div className="pm-label">{t.chooseSize}</div>
                 <div className="size-row">{(viewing.sizes ?? t.sizes).map(s => <button key={s} className={size === s ? "size on" : "size"} onClick={() => setSize(s)}>{s}</button>)}</div>
               </>}
-              {viewing.monogram && !vTex && <div className="mono-box">
-                <div className="pm-label">{t.monoTitle}{viewing.monogram.fee > 0 ? ` (+${money(viewing.monogram.fee)})` : ""}</div>
-                <input className="mono-input" value={mono} maxLength={3} placeholder={t.monoPh} onChange={e => setMono(cleanInitials(e.target.value))} />
-                {mono && viewing.monogram.ways.length > 1 && <>
-                  <div className="pm-label">{t.monoWay}</div>
-                  <div className="size-row">{viewing.monogram.ways.map(w => <button key={w} className={monoWay === w ? "size on" : "size"} onClick={() => setWay(w)}>{w === "stamp" ? t.monoStamp : t.monoEmb}</button>)}</div>
-                </>}
-              </div>}
               {viewing.soldOut
                 ? <button className="primary-btn full" disabled style={{ opacity: .5 }}>{t.tpSoldOut}</button>
                 : <>
-                  <button className="primary-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vTex ? "" : size, true, { qty: vTex ? yn : 1, mono: monoOut, way: wayOut })}>{t.buyNow} <ShoppingBag size={16} /></button>
-                  <button className="outline-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vTex ? "" : size, false, { qty: vTex ? yn : 1, mono: monoOut, way: wayOut })}>{t.addBag}</button>
+                  <button className="primary-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vTex ? "" : size, true, vTex ? yn : 1)}>{t.buyNow} <ShoppingBag size={16} /></button>
+                  <button className="outline-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vTex ? "" : size, false, vTex ? yn : 1)}>{t.addBag}</button>
                 </>}
               {viewing.ownerId && <button className="outline-btn full" onClick={() => { const v = viewing; setViewing(null); setChatTailor(normTailor({ name: v.seller, city: v.location, phone: store.stores.find(x => x.name === v.seller)?.phone ?? "", initials: v.seller.slice(0, 2).toUpperCase() })); }}><MessageCircle size={17} /> {t.pmChatSeller}</button>}
               {sellerPhone(viewing) && <a className="outline-btn full" href={`tel:+${sellerPhone(viewing)}`}><Phone size={17} /> {t.callSeller}</a>}

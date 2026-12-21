@@ -1,11 +1,22 @@
 // Cart and order-line helpers. No imports, so they can be tested outside the app.
 // For Textiles a line's qty is the number of yards; for everything else it is the number of pieces.
 
+export type Monogram = { fee: number; ways: string[] };  // ways: "embroidery" | "stamp"
 export type CartLine = { id: number; size: string; qty: number; mono?: string; way?: string };
 
 export const isTextile = (type?: string) => type === "Textiles";
+export const isClothing = (type?: string) => type === "Men's wear" || type === "Women's wear";
 
-// One cart line per product, size and monogram: the same combination merges into one line.
+// Clothing offers a monogram by default (free, both methods) unless the seller sets its own.
+// Textiles never have one. null means the seller turned it off; other categories need the seller to turn it on.
+export const DEFAULT_MONO: Monogram = { fee: 0, ways: ["embroidery", "stamp"] };
+export function monoOf(type?: string, mono?: Monogram | null): Monogram | undefined {
+  if (isTextile(type) || mono === null) return undefined;
+  if (mono) return mono;
+  return isClothing(type) ? DEFAULT_MONO : undefined;
+}
+
+// One cart line per product, size and monogram: the same combination merges when a product is added again.
 export const lineKey = (l: { id: number; size: string; mono?: string; way?: string }) =>
   [l.id, l.size, l.mono ?? "", l.way ?? ""].join("|");
 
@@ -15,11 +26,17 @@ export function addLine(lines: CartLine[], line: CartLine): CartLine[] {
   return i >= 0 ? lines.map((l, j) => (j === i ? { ...l, qty: l.qty + line.qty } : l)) : [...lines, line];
 }
 
-export function changeLine(lines: CartLine[], key: string, d: number): CartLine[] {
-  return lines.map(l => (lineKey(l) === key ? { ...l, qty: l.qty + d } : l)).filter(l => l.qty > 0);
+// Cart edits work on a line's position, so two lines with the same details stay separate.
+export function changeLine(lines: CartLine[], idx: number, d: number): CartLine[] {
+  return lines.map((l, k) => (k === idx ? { ...l, qty: l.qty + d } : l)).filter(l => l.qty > 0);
 }
 
-export const dropLine = (lines: CartLine[], key: string): CartLine[] => lines.filter(l => lineKey(l) !== key);
+export const dropLine = (lines: CartLine[], idx: number): CartLine[] => lines.filter((_, k) => k !== idx);
+
+// Sets the initials and method of one line. Clearing the initials also clears the method.
+export function setLineMono(lines: CartLine[], idx: number, mono: string, way?: string): CartLine[] {
+  return lines.map((l, k) => (k === idx ? { ...l, mono: mono || undefined, way: mono ? way : undefined } : l));
+}
 
 // Price of one piece (or one yard), with the monogram fee added when initials are chosen.
 export const unitPrice = (price: number, monoFee: number, mono?: string) => price + (mono ? monoFee : 0);
@@ -32,6 +49,18 @@ export const cleanInitials = (raw: string) => raw.replace(/[^A-Za-z\u00C0-\u00D6
 export function yardsOf(raw: string): number | null {
   const n = Number(raw);
   return Number.isInteger(n) && n >= 1 && n <= 999 ? n : null;
+}
+
+// Cap sizes are numbers only. Several can be typed at once: "56, 57 58".
+export const numbersOnly = (raw: string) => raw.replace(/[^0-9,\s]/g, "");
+export function capSizes(raw: string): string[] {
+  const out: string[] = [];
+  for (const tok of raw.split(/[\s,]+/)) {
+    if (!/^\d{1,3}$/.test(tok)) continue;
+    const n = String(Number(tok));
+    if (n !== "0" && !out.includes(n)) out.push(n);
+  }
+  return out;
 }
 
 export type Words = { size: string; yard: string; yards: string; initials: string; embroidery: string; stamp: string };

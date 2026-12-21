@@ -7,7 +7,7 @@ export const px = (id: number, w = 900) => `https://images.pexels.com/photos/${i
 
 export type Product = { id: number; name: string; type: string; price: number; location: string; seller: string; image: string; tag: string; hidden?: boolean;
   ownerId?: string; stock?: number; soldOut?: boolean; desc?: string; sizes?: string[];
-  monogram?: { fee: number; ways: string[] } };  // initials embroidered or stamped; ways: "embroidery" | "stamp"
+  monogram?: { fee: number; ways: string[] } | null };  // initials embroidered or stamped; ways: "embroidery" | "stamp"; null = off
 export type SellerStore = { name: string; ownerId: string; desc: string; city: string; address: string; phone: string; open: boolean;
   bankName: string; accountName: string; accountNumber: string; codOk: boolean; pickupOk: boolean; deliveryOk: boolean; deliveryFee: number };
 export const GARMENTS = ["Babban riga", "Kaftan / Senator", "Women's traditional wear", "Other custom outfit"];
