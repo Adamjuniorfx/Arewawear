@@ -4,7 +4,7 @@ import { adminLogin, adminLogout, cloudDelete, cloudFetchDoc, cloudSave, watchCo
 import { useAuthUser } from "../auth";
 import { useEffect, useRef, useState } from "react";
 import {
-  useStore, defaultSettings, TYPES, ORDER_STATUSES, REQUEST_STATUSES, JOB_STATUSES, GARMENTS, normTailor, tailorQueue,
+  useStore, defaultSettings, TYPES, ORDER_STATUSES, REQUEST_STATUSES, JOB_STATUSES, GARMENTS, normTailor, tailorQueue, commissionRate, commissionOn,
   type Product, type Tailor, type Order, type CustomRequest, type Settings, type SewJob,
 } from "../store";
 import { lineText, WORDS_EN } from "../lines";
@@ -194,6 +194,14 @@ export default function Admin() {
   }
 
   const revenue = orders.filter(o => o.status !== "cancelled").reduce((n, o) => n + o.total, 0);
+  // your percentage of orders and sewing jobs that are not cancelled, and what sellers and tailors receive after it
+  const notCancelled = (s: string) => s !== "cancelled";
+  const orderGoods = (o: Order) => o.total - (o.fee ?? 0);
+  const orderCut = (o: Order) => commissionOn(orderGoods(o), typeof o.commissionPct === "number" ? o.commissionPct : commissionRate(settings));
+  const jobCut = (j: SewJob) => commissionOn(j.price, typeof j.commissionPct === "number" ? j.commissionPct : commissionRate(settings));
+  const yourCut = orders.filter(o => notCancelled(o.status)).reduce((n, o) => n + orderCut(o), 0) + jobs.filter(j => notCancelled(j.status)).reduce((n, j) => n + jobCut(j), 0);
+  const goodsSold = orders.filter(o => notCancelled(o.status)).reduce((n, o) => n + orderGoods(o), 0) + jobs.filter(j => notCancelled(j.status)).reduce((n, j) => n + j.price, 0);
+  const sellersShare = goodsSold - yourCut;
   const newOrders = orders.filter(o => o.status === "new").length;
   const newReq = requests.filter(r => r.status === "new").length;
   const newJobs = jobs.filter(j => j.status === "new").length;
@@ -265,6 +273,8 @@ export default function Admin() {
               <div><small>New sewing jobs</small><strong>{newJobs}</strong><span>{jobs.length} total</span></div>
               <div><small>Custom requests</small><strong>{newReq}</strong><span>{requests.length} total</span></div>
               <div className="wide"><small>Order value (not cancelled)</small><strong>{money(revenue)}</strong><span>from app orders</span></div>
+              <div><small>Your share ({commissionRate(settings)}%)</small><strong>{money(yourCut)}</strong><span>from orders and sewing jobs</span></div>
+              <div><small>Sellers and tailors receive</small><strong>{money(sellersShare)}</strong><span>after your share</span></div>
             </div>
             <h2>Latest orders</h2>
             {orders.length === 0 ? <div className="ad-empty">No orders yet. They appear here when a customer places an order from the bag.</div> :
@@ -479,6 +489,9 @@ export default function Admin() {
               </label>
               <label>Delivery fee (₦)
                 <input type="number" min="0" value={sForm.deliveryFee} onChange={e => setSForm({ ...sForm, deliveryFee: Number(e.target.value) })} />
+              </label>
+              <label>Your percentage on each transaction (%)
+                <input type="number" min="0" max="100" step="1" value={sForm.commissionPct} onChange={e => setSForm({ ...sForm, commissionPct: Number(e.target.value) })} />
               </label>
               {!cl.enabled && <label>Change admin PIN (leave empty to keep the current one)
                 <input type="password" value={newPin} onChange={e => setNewPin(e.target.value)} placeholder="New PIN" />

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, MapPin, MessageCircle, Phone, Scissors, Star, X, Send, Check } from "lucide-react";
 import { dict } from "./i18n";
-import { GARMENTS, readyInDays, tailorPay, tailorQueue, tailorRating, type SewJob, type Tailor, type useStore } from "./store";
+import { GARMENTS, readyInDays, tailorPay, tailorQueue, tailorRating, commissionRate, commissionOn, type SewJob, type Tailor, type useStore } from "./store";
 
 type T = (typeof dict)["en"];
 import { fullAddress, type Account } from "./auth";
@@ -191,6 +191,7 @@ export function SewWizard({ t, account, tailor, store, onBack, onClose, onChat }
       tailor: tailor.name, garment: d.garment, notes: d.notes, handover: d.handover, name: d.name.trim(), phone: d.phone.trim(),
       measurements, tailorMeasures: d.tailorMeasures, payMethod: d.payMethod, payPlan: d.payPlan, price, payNow, paid: false,
       delivery: d.delivery, address: d.address, fee, total,
+      commissionPct: commissionRate(settings), commission: commissionOn(price, commissionRate(settings)),
     });
     setDone(job);
   }

@@ -35,15 +35,16 @@ export type SewJob = {
   name: string; phone: string; measurements: Record<string, string>; tailorMeasures: boolean;
   payMethod: "transfer" | "cash" | "online"; payPlan: "full" | "deposit"; price: number; payNow: number; paid: boolean;
   delivery: "pickup" | "delivery"; address: string; fee: number; total: number; status: JobStatus;
+  commissionPct?: number; commission?: number; // your percentage of the sewing price, not the delivery fee
   sewnPhoto?: string; sewnAt?: string; // photo of the finished cloth, added by the tailor; the buyer sees it in "My sewn cloth"
 };
 export type OrderStatus = "new" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled";
 export type TrackKind = "confirmed" | "left" | "reached" | "out" | "arrived" | "received";
 export type TrackStep = { at: string; kind: TrackKind; place?: string };
-export type Order = { id: string; uid?: string; date: string; items: { name: string; size: string; qty: number; price: number; seller?: string; pid?: number; yard?: boolean; mono?: string; way?: string }[]; total: number; status: OrderStatus; by?: string; buyerPhone?: string; buyerAddress?: string; delivery?: "pickup" | "delivery"; payMethod?: "transfer" | "cash"; fee?: number; track?: TrackStep[]; paid?: boolean };
+export type Order = { id: string; uid?: string; date: string; items: { name: string; size: string; qty: number; price: number; seller?: string; pid?: number; yard?: boolean; mono?: string; way?: string }[]; total: number; status: OrderStatus; by?: string; buyerPhone?: string; buyerAddress?: string; delivery?: "pickup" | "delivery"; payMethod?: "transfer" | "cash"; fee?: number; commissionPct?: number; commission?: number; track?: TrackStep[]; paid?: boolean };
 export type RequestStatus = "new" | "quoted" | "in progress" | "done" | "cancelled";
 export type CustomRequest = { id: string; uid?: string; date: string; name: string; phone: string; location: string; garment: string; tailor: string; measurements: string; details: string; status: RequestStatus };
-export type Settings = { whatsapp: string; announcementEn: string; announcementHa: string; adminPin: string; bankName: string; accountName: string; accountNumber: string; deliveryFee: number };
+export type Settings = { whatsapp: string; announcementEn: string; announcementHa: string; adminPin: string; bankName: string; accountName: string; accountNumber: string; deliveryFee: number; commissionPct: number };
 
 export const ORDER_STATUSES: OrderStatus[] = ["new", "confirmed", "processing", "shipped", "delivered", "cancelled"];
 export const REQUEST_STATUSES: RequestStatus[] = ["new", "quoted", "in progress", "done", "cancelled"];
@@ -73,7 +74,7 @@ export const defaultReviews: Review[] = [
 ];
 
 // 👉 Change the default admin PIN here (you can also change it inside the admin page).
-export const defaultSettings: Settings = { whatsapp: "2348000000000", announcementEn: "", announcementHa: "", adminPin: "arewa2026", bankName: "", accountName: "", accountNumber: "", deliveryFee: 2000 };
+export const defaultSettings: Settings = { whatsapp: "2348000000000", announcementEn: "", announcementHa: "", adminPin: "arewa2026", bankName: "", accountName: "", accountNumber: "", deliveryFee: 2000, commissionPct: 10 };
 
 const KEYS = { products: "aw-products", tailors: "aw-tailors", orders: "aw-orders", requests: "aw-requests", settings: "aw-settings", reviews: "aw-reviews", messages: "aw-messages", jobs: "aw-jobs", posts: "aw-posts", stores: "aw-stores" };
 
@@ -97,6 +98,10 @@ export const tailorRating = (t: Tailor, reviews: Review[]) => {
   return r.length ? { avg: r.reduce((n, x) => n + x.rating, 0) / r.length, count: r.length } : { avg: parseFloat(t.rating) || 0, count: 0 };
 };
 export const readyInDays = (t: Tailor, queue: number) => Math.ceil((queue + 1) / Math.max(1, t.workers)) * Math.max(1, t.avgDays);
+/** Your percentage of each transaction, from Admin settings (10 until it is changed). */
+export const commissionRate = (s: { commissionPct?: number }) => (typeof s.commissionPct === "number" ? s.commissionPct : 10);
+/** Your share of a goods price, in whole naira. Delivery fees are not part of it. */
+export const commissionOn = (goods: number, pct: number) => Math.round(goods * Math.min(100, Math.max(0, pct)) / 100);
 
 function read<T>(k: string, d: T): T {
   try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; }

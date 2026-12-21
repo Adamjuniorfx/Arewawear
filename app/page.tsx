@@ -8,7 +8,7 @@ import {
   SlidersHorizontal, Heart, CheckCircle2, Sparkles, Shirt, Crown, Truck, Plus, Minus, Trash2, MessageCircle, User, Store, Layers, Phone, Package, Type,
 } from "lucide-react";
 import { dict, type Lang } from "./i18n";
-import { px, useStore, normTailor, tailorQueue, tailorRating, JOB_STATUSES, type JobStatus, type Order, type Product, type Tailor, type TrackStep } from "./store";
+import { px, useStore, normTailor, tailorQueue, tailorRating, commissionRate, commissionOn, JOB_STATUSES, type JobStatus, type Order, type Product, type Tailor, type TrackStep } from "./store";
 import { TailorPage, ChatSheet, SewWizard } from "./tailor-page";
 import { useAuthUser, fullAddress, type Role } from "./auth";
 import { AuthSheet, type AuthMode } from "./auth-sheet";
@@ -161,7 +161,8 @@ export default function Home() {
     setOrdErr("");
     const fee = ord.delivery === "delivery" ? settings.deliveryFee : 0;
     const total = subtotal + fee;
-    const created = addOrder({ items: cartItems.map(l => ({ name: l.p.name, size: l.size, qty: l.qty, price: l.unit, seller: l.p.seller, pid: l.p.id, ...(isTextile(l.p.type) ? { yard: true } : {}), ...(l.mono ? { mono: l.mono, way: l.way } : {}) })), total, by: ord.name.trim(), buyerPhone: ord.phone.trim(), buyerAddress: ord.delivery === "delivery" ? ord.address.trim() : t.ordPickup, delivery: ord.delivery, payMethod: ord.pay, fee });
+    const pct = commissionRate(settings);
+    const created = addOrder({ items: cartItems.map(l => ({ name: l.p.name, size: l.size, qty: l.qty, price: l.unit, seller: l.p.seller, pid: l.p.id, ...(isTextile(l.p.type) ? { yard: true } : {}), ...(l.mono ? { mono: l.mono, way: l.way } : {}) })), total, by: ord.name.trim(), buyerPhone: ord.phone.trim(), buyerAddress: ord.delivery === "delivery" ? ord.address.trim() : t.ordPickup, delivery: ord.delivery, payMethod: ord.pay, fee, commissionPct: pct, commission: commissionOn(subtotal, pct) });
     setLines([]);
     setOrd({ ...ord, address: "" });
     setCartOpen(false);
