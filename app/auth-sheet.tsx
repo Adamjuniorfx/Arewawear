@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { X, ShoppingBag, Store, Scissors, ArrowRight } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { X, ShoppingBag, Store, Scissors, ArrowRight, Phone } from "lucide-react";
 import { dict } from "./i18n";
 import { COUNTRIES, NG_STATES, ROLES, type Account, type AuthErr, type PinLogin, type Role, useAuthUser } from "./auth";
 import { PinCard, PinPad } from "./pin-ui";
 import { VerifyPanel } from "./verify";
 import { cloudEnabled } from "./cloud";
+import type { Settings } from "./store";
 
 type T = (typeof dict)["en"];
 type Auth = ReturnType<typeof useAuthUser>;
@@ -14,7 +15,21 @@ export type AuthMode = "signin" | "signup" | "profile";
 
 const ICON = { buyer: ShoppingBag, seller: Store, tailor: Scissors };
 
-export function AuthSheet({ t, auth, mode: start, presetRole, onClose, onOpenShop }: { t: T; auth: Auth; mode: AuthMode; presetRole?: Role; onClose: () => void; onOpenShop: (role: Role) => void }) {
+// One collapsible section of the profile. Only one section is open at a time.
+function Sec({ id, title, open, setOpen, children }: { id: string; title: string; open: string; setOpen: (id: string) => void; children: ReactNode }) {
+  const on = open === id;
+  return (
+    <div className="pf-sec">
+      <button type="button" className="pf-head" aria-expanded={on} onClick={() => setOpen(on ? "" : id)}>
+        <span>{title}</span>
+        <ArrowRight size={18} />
+      </button>
+      {on && <div className="pf-body">{children}</div>}
+    </div>
+  );
+}
+
+export function AuthSheet({ t, auth, mode: start, presetRole, settings, supportPhone, onClose, onOpenShop }: { t: T; auth: Auth; mode: AuthMode; presetRole?: Role; settings: Settings; supportPhone: string; onClose: () => void; onOpenShop: (role: Role) => void }) {
   const [mode, setMode] = useState<AuthMode>(auth.account ? "profile" : start === "profile" ? "signin" : start);
   const [step, setStep] = useState(presetRole ? 1 : 0);
   const [err, setErr] = useState("");
@@ -25,6 +40,7 @@ export function AuthSheet({ t, auth, mode: start, presetRole, onClose, onOpenSho
   const [usePass, setUsePass] = useState(false); // on the Android app: show email and password instead of the PIN pad
   const [pinPad, setPinPad] = useState(0);       // changing this clears the PIN pad
   const [f, setF] = useState({ role: (presetRole ?? "") as Role | "", email: "", phone: "", username: "", dob: "", address: "", country: "Nigeria", state: "", city: "", password: "" });
+  const [openSec, setOpenSec] = useState("account"); // which profile section is open
   const set = (p: Partial<typeof f>) => { setF(x => ({ ...x, ...p })); setErr(""); };
   const msg: Record<AuthErr, string> = { role: t.auErrRole, email: t.auErrEmail, phone: t.auErrPhone, user: t.auErrUser, dob: t.auErrDob, addr: t.auErrAddr, country: t.auErrCountry, state: t.auErrState, city: t.auErrCity, pass: t.auErrPass, taken: t.auErrTaken, login: t.auErrLogin, confirm: t.auErrConfirm };
   const roleName = (r: Role) => ({ buyer: t.auBuyer, seller: t.auSeller, tailor: t.auTailor })[r];
@@ -79,14 +95,44 @@ export function AuthSheet({ t, auth, mode: start, presetRole, onClose, onOpenSho
               <div className="au-avatar">{auth.account.username.slice(0, 2).toUpperCase()}</div>
               <h2>{t.auHi.replace("{name}", auth.account.username)}</h2>
               <span className="au-role">{roleName(auth.account.role)}</span>
+              <Sec id="account" title={t.pfAccount} open={openSec} setOpen={setOpenSec}>
               <dl className="wz-review">
                 {([[t.auEmail, auth.account.email], [t.auPhone, auth.account.phone], [t.auDob, auth.account.dob], [t.auAddr, auth.account.address], [t.auCity, auth.account.city ?? "—"], [t.auState, auth.account.state ?? "—"], [t.auCountry, auth.account.country]] as [string, string][]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
               </dl>
               {auth.account.role !== "buyer" && <button className="primary-btn" onClick={() => onOpenShop(auth.account!.role)}>{auth.account.role === "seller" ? t.auOpenStore : t.auOpenShop} <ArrowRight size={17} /></button>}
               {!cloudEnabled && <p className="au-note">{t.auLocalNote}</p>}
-              <PinCard t={t} label={auth.account.username} />
-              <VerifyPanel t={t} account={auth.account} />
               <button className="outline-btn" onClick={() => { auth.logout(); onClose(); }}>{t.auSignOut}</button>
+              </Sec>
+              <Sec id="security" title={t.pfSecurity} open={openSec} setOpen={setOpenSec}>
+                <PinCard t={t} label={auth.account.username} />
+              </Sec>
+              <Sec id="payment" title={t.pfPayment} open={openSec} setOpen={setOpenSec}>
+                <p className="au-note">{t.pfPayIntro}</p>
+                {settings.bankName && settings.accountNumber ? (
+                  <div className="wz-bank">
+                    <div><small>{t.coBank}</small><strong>{settings.bankName}</strong></div>
+                    <div><small>{t.coAccName}</small><strong>{settings.accountName}</strong></div>
+                    <div><small>{t.coAccNo}</small><strong>{settings.accountNumber}</strong></div>
+                  </div>
+                ) : <p className="au-note">{t.coNoBank}</p>}
+                <p className="au-note">{t.coPayCash}</p>
+              </Sec>
+              <Sec id="verify" title={t.pfVerify} open={openSec} setOpen={setOpenSec}>
+                <VerifyPanel t={t} account={auth.account} />
+              </Sec>
+              <Sec id="support" title={t.pfSupport} open={openSec} setOpen={setOpenSec}>
+                <p className="au-note">{t.supportLine} +{supportPhone}</p>
+                <a className="outline-btn full" href={`tel:+${supportPhone}`}><Phone size={17} /> {t.callSupport}</a>
+              </Sec>
+              <Sec id="notify" title={t.pfNotify} open={openSec} setOpen={setOpenSec}>
+                <p className="au-note">{t.pfNotifyText}</p>
+              </Sec>
+              <Sec id="privacy" title={t.pfPrivacy} open={openSec} setOpen={setOpenSec}>
+                <p className="au-note">{t.pfPrivacyText}</p>
+              </Sec>
+              <Sec id="faq" title={t.pfFaq} open={openSec} setOpen={setOpenSec}>
+                {t.pfFaqItems.map(([q, a]) => <div className="pf-faq" key={q}><strong>{q}</strong><p>{a}</p></div>)}
+              </Sec>
             </div>
           ) : mode === "signin" && auth.pinName && !usePass ? (
             <div className="wz-pane pin-login">

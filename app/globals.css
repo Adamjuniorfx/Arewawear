@@ -509,6 +509,13 @@ footer { background: var(--g900); color: #cfe3bd; padding: 56px 6% 28px; border-
 .cart-mono .mono-input { padding: 9px 12px; margin-bottom: 8px; font-size: 13px; }
 .cart-mono .size-row { gap: 6px; margin-bottom: 0; }
 .cart-mono .size { min-width: 0; padding: 7px 12px; font-size: 12px; border-radius: 12px; }
+.pf-sec { width: 100%; border-top: 1px solid var(--line); text-align: left; }
+.pf-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 0; background: none; border: 0; font: inherit; font-size: 12px; font-weight: 800; letter-spacing: .12em; color: var(--g500); cursor: pointer; text-align: left; }
+.pf-head svg { flex-shrink: 0; transition: transform .2s; }
+.pf-head[aria-expanded="true"] svg { transform: rotate(90deg); }
+.pf-body { display: grid; gap: 12px; padding: 0 0 16px; text-align: left; }
+.pf-faq strong { display: block; font-size: 14px; }
+.pf-faq p { margin: 4px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .mono-input { width: 100%; box-sizing: border-box; padding: 12px 14px; margin-bottom: 12px; border: 1.5px solid var(--line); border-radius: 14px; font: inherit; font-size: 14px; background: #fff; text-transform: uppercase; }
 .tw-form .mono-check { display: flex; align-items: center; gap: 8px; }
 .tw-form .mono-check input[type=checkbox] { width: auto; margin: 0; }

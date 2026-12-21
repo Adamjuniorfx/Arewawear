@@ -662,7 +662,7 @@ export default function Home() {
       {/* TAILOR PAGE, CHAT, SEWING ORDER */}
       {viewTailor && !sewTailor && <TailorPage t={t} account={account} tailor={viewTailor} store={store} onClose={() => setViewTailor(null)} onChat={() => setChatTailor(viewTailor)} onSew={() => setSewTailor(viewTailor)} />}
       {sewTailor && <SewWizard t={t} account={account} tailor={sewTailor} store={store} onBack={() => setSewTailor(null)} onClose={() => { setSewTailor(null); setViewTailor(null); }} onChat={() => setChatTailor(sewTailor)} />}
-      {authOpen && <AuthSheet t={t} auth={auth} mode={authOpen.mode} presetRole={authOpen.role} onClose={() => setAuthOpen(null)} onOpenShop={r => { setAuthOpen(null); go(r === "seller" ? "/seller/" : "/tailor/"); }} />}
+      {authOpen && <AuthSheet t={t} auth={auth} mode={authOpen.mode} presetRole={authOpen.role} settings={settings} supportPhone={supportPhone} onClose={() => setAuthOpen(null)} onOpenShop={r => { setAuthOpen(null); go(r === "seller" ? "/seller/" : "/tailor/"); }} />}
       {chatTailor && <ChatSheet t={t} account={account} tailor={chatTailor} store={store} onClose={() => setChatTailor(null)} />}
 
       {/* SUPPORT CALL BUTTON */}
