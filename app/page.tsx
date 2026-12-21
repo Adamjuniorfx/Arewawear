@@ -14,6 +14,7 @@ import { useAuthUser, fullAddress, type Role } from "./auth";
 import { AuthSheet, type AuthMode } from "./auth-sheet";
 import { go } from "./nav";
 import { CheckoutSheet, type CheckoutStep } from "./checkout";
+import { AppLoader } from "./app-loader";
 
 import { addLine, changeLine, cleanInitials, dropLine, isMonogram, isTextile, itemLine, lineText, monoOf, setLineMono, unitPrice, yardsOf, type CartLine } from "./lines";
 
@@ -191,6 +192,9 @@ export default function Home() {
   );
 
   const benefitIcons = [ShieldCheck, Scissors, MapPin, CheckCircle2];
+
+  // until the live data is in (or 12 seconds have passed), show only the loader
+  if (store.cloud.loading) return <AppLoader />;
 
   return (
     <main>

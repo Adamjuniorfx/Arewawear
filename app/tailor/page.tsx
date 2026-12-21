@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { GARMENTS, JOB_STATUSES, useStore, type JobStatus, type Tailor, type TailorPay } from "../store";
 import { useAuthUser } from "../auth";
+import { AppLoader } from "../app-loader";
 
 type Lang = "en" | "ha";
 const L = {
@@ -103,10 +104,10 @@ export default function TailorHome() {
     </div>
   );
 
-  if (!auth.ready) return <Shell><p className="tw-msg">{t.loading}</p></Shell>;
+  if (!auth.ready) return <Shell><AppLoader inline /></Shell>;
   if (!account) return <Shell><div className="tw-msg"><p>{t.needSignIn}</p><a className="primary-btn" href="/">{t.goMain}</a></div></Shell>;
   if (account.role !== "tailor") return <Shell><div className="tw-msg"><p>{t.notTailor}</p><a className="primary-btn" href="/">{t.goMain}</a></div></Shell>;
-  if (!shop) return <Shell><p className="tw-msg">{t.loading}</p></Shell>;
+  if (!shop) return <Shell><AppLoader inline /></Shell>;
 
   const myJobs = store.jobs.filter(j => j.tailor === shop.name);
   const openCount = myJobs.filter(j => ["new", "cloth received", "cutting", "sewing"].includes(j.status)).length;

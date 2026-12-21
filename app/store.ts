@@ -190,6 +190,10 @@ export function useStore() {
 
   // ---- cloud mode: live data from Supabase ----
   const [live, setLive] = useState({ products: false, tailors: false, reviews: false, stores: false });
+  // the app shows its loader until the first live data arrives; after 12 seconds it stops waiting, so a slow or failed connection never spins forever
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 12000); return () => clearTimeout(t); }, []);
+  const waiting = cloud && !slow && (!auth.ready || (!!auth.uid && !(live.products && live.tailors)));
   const [jobRows, setJobRows] = useState<SewJob[]>([]);
   const [queueRows, setQueueRows] = useState<SewJob[]>([]);
   useEffect(() => {
@@ -346,6 +350,6 @@ export function useStore() {
     saveReviews, saveMessages, saveJobs, addReview, addMessage, addJob, saveProducts, saveTailors, saveOrders, saveRequests, saveSettings, addOrder, markOrderPaid, addRequest,
     exportAll, importAll, resetAll,
     shopsReady,
-    cloud: { enabled: cloud, ready: auth.ready, isAdmin: auth.isAdmin, email: auth.email, seeded, publish: publishToCloud },
+    cloud: { enabled: cloud, ready: auth.ready, isAdmin: auth.isAdmin, email: auth.email, seeded, publish: publishToCloud, loading: waiting },
   };
 }

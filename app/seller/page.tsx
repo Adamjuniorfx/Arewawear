@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ORDER_STATUSES, TYPES, useStore, type OrderStatus, type Product, type SellerStore, type TrackKind, type TrackStep } from "../store";
 import { NG_STATES, useAuthUser } from "../auth";
 import { capSizes, isClothing, isMonogram, isTextile, lineText, monoOf, numbersOnly } from "../lines";
+import { AppLoader } from "../app-loader";
 
 type Lang = "en" | "ha";
 const L = {
@@ -109,10 +110,10 @@ export default function SellerHome() {
     </div>
   );
 
-  if (!auth.ready) return <Shell><p className="tw-msg">{t.loading}</p></Shell>;
+  if (!auth.ready) return <Shell><AppLoader inline /></Shell>;
   if (!account) return <Shell><div className="tw-msg"><p>{t.needSignIn}</p><a className="primary-btn" href="/">{t.goMain}</a></div></Shell>;
   if (account.role !== "seller") return <Shell><div className="tw-msg"><p>{t.notSeller}</p><a className="primary-btn" href="/">{t.goMain}</a></div></Shell>;
-  if (!me) return <Shell><p className="tw-msg">{t.loading}</p></Shell>;
+  if (!me) return <Shell><AppLoader inline /></Shell>;
 
   const myOrders = store.orders.filter(o => o.items.some(i => i.seller === me.name));
   const newOrders = myOrders.filter(o => o.status === "new").length;
