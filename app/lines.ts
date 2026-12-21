@@ -6,11 +6,14 @@ export type CartLine = { id: number; size: string; qty: number; mono?: string; w
 
 export const isTextile = (type?: string) => type === "Textiles";
 export const isClothing = (type?: string) => type === "Men's wear" || type === "Women's wear";
+// A Monogram item is the initials themselves, so its initials are always asked in the bag.
+export const isMonogram = (type?: string) => type === "Monogram";
 
 // Clothing offers a monogram by default (free, both methods) unless the seller sets its own.
 // Textiles never have one. null means the seller turned it off; other categories need the seller to turn it on.
 export const DEFAULT_MONO: Monogram = { fee: 0, ways: ["embroidery", "stamp"] };
 export function monoOf(type?: string, mono?: Monogram | null): Monogram | undefined {
+  if (isMonogram(type)) return mono || DEFAULT_MONO;
   if (isTextile(type) || mono === null) return undefined;
   if (mono) return mono;
   return isClothing(type) ? DEFAULT_MONO : undefined;
@@ -67,14 +70,17 @@ export type Words = { size: string; yard: string; yards: string; initials: strin
 export const WORDS_EN: Words = { size: "Size", yard: "yard", yards: "yards", initials: "Initials", embroidery: "Embroidery", stamp: "Stamp" };
 
 // The size or yards, plus the initials and method when there is a monogram. Price and "× qty" are not included.
+// An item without a size (a Monogram item) shows only its initials.
 export function lineText(i: { size: string; qty: number; yard?: boolean; mono?: string; way?: string }, w: Words): string {
-  const base = i.yard ? `${i.qty} ${i.qty === 1 ? w.yard : w.yards}` : `${w.size} ${i.size}`;
+  const base = i.yard ? `${i.qty} ${i.qty === 1 ? w.yard : w.yards}` : i.size ? `${w.size} ${i.size}` : "";
   if (!i.mono) return base;
   const way = i.way === "stamp" ? w.stamp : i.way === "embroidery" ? w.embroidery : "";
-  return `${base} · ${w.initials} ${i.mono}${way ? ` (${way})` : ""}`;
+  const initials = `${w.initials} ${i.mono}${way ? ` (${way})` : ""}`;
+  return base ? `${base} · ${initials}` : initials;
 }
 
 // A full order line: name, details, and "× qty" for pieces (yards already say how many).
 export function itemLine(name: string, i: { size: string; qty: number; yard?: boolean; mono?: string; way?: string }, w: Words): string {
-  return `${name} · ${lineText(i, w)}${i.yard ? "" : ` × ${i.qty}`}`;
+  const details = [name, lineText(i, w)].filter(Boolean).join(" · ");
+  return `${details}${i.yard ? "" : ` × ${i.qty}`}`;
 }

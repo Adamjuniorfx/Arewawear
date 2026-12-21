@@ -14,6 +14,7 @@ const L = {
     setupH: "Finish setting up your shop", setupP: "Customers can send you cloth once your shop is open.", chk1: "Days per cloth and number of workers", chk2: "Prices for each outfit", chk3: "Payment details",
     openShop: "Open my shop for orders", shopOpen: "Your shop is open for orders", closed: "Not open for orders yet",
     noOrders: "No orders yet. They will appear here when customers send you cloth.", paid: "Paid", customer: "Customer", sizes: "Measurements", measureMe: "Customer wants you to measure them", total: "Total", payNow: "Paid now", delivery: "Delivery", pickup: "Pickup", whatsapp: "Call", status: "Status",
+    kindLbl: "Type", kindWork: "Finished work", kindMono: "Monogram (initials)", needPrice: "Enter the price of one piece.",
     workH: "Post your finished clothes", workP: "Photos appear on the main page and on your public page so new customers can see your work.", photo: "Choose photo", whatIs: "What is it? (e.g. Babban riga, white)", priceOpt: "Price in ₦ (optional)", post: "Post", del: "Delete", noWork: "No posts yet.", needPhoto: "Choose a photo first.", needTitle: "Write a short title.", sewnHint: "Add a photo of the finished cloth. The customer sees it under My sewn cloth in their account.", sewnAdd: "Add photo", sewnChange: "Change photo", sewnRemove: "Remove photo", sewnFail: "Could not save the photo. Try a smaller one.",
     noChats: "No messages yet. Customers who chat with your shop will appear here.", reply: "Write a reply…", send: "Send", guest: "Guest customer",
     payH: "How customers pay you", bank: "Bank name", accName: "Account name", accNo: "Account number", cash: "Accept cash when the customer collects or receives the clothes", dep: "Deposit to start sewing (%)", payNote: "Customers see these details when they choose bank transfer.",
@@ -29,6 +30,7 @@ const L = {
     setupH: "Kammala shirya shagonka", setupP: "Kwastomomi za su iya turo maka yadi idan shagonka a buɗe yake.", chk1: "Kwanakin dinki da adadin masu dinki", chk2: "Farashin kowane irin dinki", chk3: "Bayanan biyan kuɗi",
     openShop: "Buɗe shagona don oda", shopOpen: "Shagonka a buɗe yake don oda", closed: "Ba a buɗe don oda ba tukuna",
     noOrders: "Babu oda tukuna. Za su bayyana a nan idan kwastomomi sun turo maka yadi.", paid: "An biya", customer: "Kwastoma", sizes: "Ma'auni", measureMe: "Kwastoma yana so ka auna shi", total: "Jimla", payNow: "An biya yanzu", delivery: "Kai gida", pickup: "Ɗauka da kansa", whatsapp: "Call", status: "Matsayi",
+    kindLbl: "Nau'i", kindWork: "Aikin da ka gama", kindMono: "Monogram (harafin suna)", needPrice: "Rubuta farashin yanki ɗaya.",
     workH: "Saka dinkunan da ka gama", workP: "Hotunan za su bayyana a babban shafi da kuma a shafinka don sabbin kwastomomi su ga aikinka.", photo: "Zaɓi hoto", whatIs: "Menene wannan? (misali Babban riga, fari)", priceOpt: "Farashi a ₦ (ba dole ba)", post: "Saka", del: "Share", noWork: "Babu abin da aka saka tukuna.", needPhoto: "Zaɓi hoto tukuna.", needTitle: "Rubuta ɗan taken.", sewnHint: "Ƙara hoton kayan da aka gama dinkinsa. Kwastoma zai gan shi a asusunsa ƙarƙashin Kayana da aka dinka.", sewnAdd: "Ƙara hoto", sewnChange: "Canza hoto", sewnRemove: "Cire hoto", sewnFail: "Ba a iya ajiye hoton ba. Gwada ƙarami.",
     noChats: "Babu saƙo tukuna. Kwastomomin da suka yi magana da shagonka za su bayyana a nan.", reply: "Rubuta amsa…", send: "Aika", guest: "Kwastoma baƙo",
     payH: "Yadda kwastomomi za su biya ka", bank: "Sunan banki", accName: "Sunan asusu", accNo: "Lambar asusu", cash: "Karɓi kuɗi a hannu lokacin da kwastoma ya karɓi kayan", dep: "Kuɗin farawa dinki (%)", payNote: "Kwastomomi suna ganin waɗannan bayanai idan suka zaɓi tura ta banki.",
@@ -205,12 +207,22 @@ function Work({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) => v
   const [img, setImg] = useState("");
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("");
+  const [kind, setKind] = useState<"work" | "Monogram">("work");
   const mine = store.posts.filter(p => p.tailor === shop.name);
+  // Monogram items this shop posted: products in the Monogram category on the main page
+  const monos = store.products.filter(p => p.seller === shop.name && p.type === "Monogram");
   async function pick(e: React.ChangeEvent<HTMLInputElement>) { const f = e.target.files?.[0]; if (f) { try { setImg(await fileToDataUrl(f)); } catch {} } e.target.value = ""; }
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!img) { say(t.needPhoto); return; }
     if (!title.trim()) { say(t.needTitle); return; }
+    if (kind === "Monogram") {
+      if (!(Number(price) > 0)) { say(t.needPrice); return; }
+      const pid = Math.max(0, ...store.products.map(p => p.id)) + 1;
+      store.saveProducts([...store.products, { id: pid, name: title.trim(), type: "Monogram", price: Number(price), location: shop.city, seller: shop.name, ownerId: shop.ownerId, image: img, tag: "" }]);
+      setImg(""); setTitle(""); setPrice(""); say(t.saved);
+      return;
+    }
     const id = "P-" + Date.now().toString(36).toUpperCase();
     store.savePosts([{ id, tailor: shop.name, ownerId: shop.ownerId, title: title.trim(), price: Number(price) > 0 ? Number(price) : undefined, image: img, date: new Date().toISOString() }, ...store.posts]);
     setImg(""); setTitle(""); setPrice(""); say(t.saved);
@@ -223,10 +235,13 @@ function Work({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) => v
         <button type="button" className={"tw-photo" + (img ? " has" : "")} onClick={() => fileRef.current?.click()}>{img ? <img src={img} alt="" /> : <span>📷 {t.photo}</span>}</button>
         <label>{t.whatIs}<input value={title} onChange={e => setTitle(e.target.value)} /></label>
         <label>{t.priceOpt}<input inputMode="numeric" value={price} onChange={e => setPrice(e.target.value.replace(/\D/g, ""))} /></label>
+        <label>{t.kindLbl}<select value={kind} onChange={e => setKind(e.target.value === "Monogram" ? "Monogram" : "work")}><option value="work">{t.kindWork}</option><option value="Monogram">{t.kindMono}</option></select></label>
         <button className="primary-btn">{t.post}</button>
       </form>
-      {mine.length === 0 ? <div className="tw-empty">{t.noWork}</div> : (
-        <div className="tw-grid">{mine.map(p => (
+      {mine.length + monos.length === 0 ? <div className="tw-empty">{t.noWork}</div> : (
+        <div className="tw-grid">{monos.map(p => (
+          <figure key={"m" + p.id}><img src={p.image} alt={p.name} /><figcaption>{p.name}<b> · {money(p.price)}</b><button onClick={() => store.saveProducts(store.products.filter(x => x.id !== p.id))}>{t.del}</button></figcaption></figure>
+        ))}{mine.map(p => (
           <figure key={p.id}><img src={p.image} alt={p.title} /><figcaption>{p.title}{p.price ? <b> · {money(p.price)}</b> : null}<button onClick={() => store.savePosts(store.posts.filter(x => x.id !== p.id))}>{t.del}</button></figcaption></figure>
         ))}</div>
       )}

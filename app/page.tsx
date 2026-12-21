@@ -15,15 +15,16 @@ import { AuthSheet, type AuthMode } from "./auth-sheet";
 import { go } from "./nav";
 import { CheckoutSheet, type CheckoutStep } from "./checkout";
 
-import { addLine, changeLine, cleanInitials, dropLine, isTextile, itemLine, lineText, monoOf, setLineMono, unitPrice, yardsOf, type CartLine } from "./lines";
+import { addLine, changeLine, cleanInitials, dropLine, isMonogram, isTextile, itemLine, lineText, monoOf, setLineMono, unitPrice, yardsOf, type CartLine } from "./lines";
 
-const categories = ["All", "Men's wear", "Textiles", "Women's wear", "Caps & accessories"] as const;
+const categories = ["All", "Men's wear", "Textiles", "Women's wear", "Caps & accessories", "Monogram"] as const;
 
 const categoryCards = [
   { key: "Men's wear", icon: Shirt },
   { key: "Textiles", icon: Layers },
   { key: "Women's wear", icon: Sparkles },
   { key: "Caps & accessories", icon: Crown },
+  { key: "Monogram", icon: Type },
 ] as const;
 
 export default function Home() {
@@ -36,9 +37,6 @@ export default function Home() {
   const [saved, setSaved] = useState<number[]>([]);
   const emptyForm = { name: "", phone: "", location: "", garment: "", details: "", tailor: "", chest: "", waist: "", shoulder: "", sleeve: "", length: "" };
   const [form, setForm] = useState(emptyForm);
-  const emptyMono = { name: "", phone: "", location: "", item: "", initials: "", way: "embroidery", tailor: "", details: "" };
-  const [monoOpen, setMonoOpen] = useState(false);
-  const [monoForm, setMonoForm] = useState(emptyMono);
   const [lines, setLines] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [ord, setOrd] = useState({ name: "", phone: "", address: "", delivery: "pickup" as "pickup" | "delivery", pay: "transfer" as "transfer" | "cash" });
@@ -133,6 +131,8 @@ export default function Home() {
   const subtotal = cartItems.reduce((n, l) => n + l.unit * l.qty, 0);
   // the open product: Textiles are bought by the yard; monograms are chosen later, in the cart
   const vTex = viewing ? isTextile(viewing.type) : false;
+  // Textiles and Monogram items are not picked by size
+  const vNoSize = viewing ? isTextile(viewing.type) || isMonogram(viewing.type) : false;
   const yn = yardsOf(yards) ?? 0;
 
   // qty is pieces, or yards for Textiles
@@ -156,6 +156,7 @@ export default function Home() {
     if (ord.name.trim().length < 2) { setOrdErr(t.ordNeedName); return; }
     if (ord.phone.replace(/\D/g, "").length < 8) { setOrdErr(t.ordNeedPhone); return; }
     if (ord.delivery === "delivery" && ord.address.trim().length < 5) { setOrdErr(t.ordNeedAddr); return; }
+    if (cartItems.some(l => isMonogram(l.p.type) && !l.mono)) { setOrdErr(t.ordNeedMono); return; }
     setOrdErr("");
     const fee = ord.delivery === "delivery" ? settings.deliveryFee : 0;
     const total = subtotal + fee;
@@ -176,23 +177,6 @@ export default function Home() {
     setNotice(t.nRequest);
     setModal(false);
     setForm(emptyForm);
-  }
-
-  // Monogram request: the same request store as Custom tailoring, so it shows up in the admin requests list
-  function openMono() {
-    setMobileMenu(false);
-    if (account) setMonoForm(f => ({ ...f, name: f.name || account.username, phone: f.phone || account.phone, location: f.location || [account.city, account.state].filter(Boolean).join(", ") || account.address }));
-    setMonoOpen(true);
-  }
-
-  function submitMono(e: React.FormEvent) {
-    e.preventDefault();
-    const how = monoForm.way === "stamp" ? t.monoStamp : t.monoEmb;
-    const extra = monoForm.details.trim();
-    addRequest({ name: monoForm.name, phone: monoForm.phone, location: monoForm.location, garment: `Monogram: ${monoForm.item.trim()}`, tailor: monoForm.tailor, measurements: "", details: `${t.monoInit}: ${monoForm.initials} (${how})${extra ? " — " + extra : ""}` });
-    setNotice(t.nMonoRequest);
-    setMonoOpen(false);
-    setMonoForm(emptyMono);
   }
 
   function goShop(cat?: string) {
@@ -253,9 +237,6 @@ export default function Home() {
           ))}
           <button className="drawer-link" onClick={() => { setMobileMenu(false); setModal(true); }}>
             <Scissors size={18} /> {t.customTailoring} <ArrowRight size={15} />
-          </button>
-          <button className="drawer-link" onClick={openMono}>
-            <Type size={18} /> {t.monoMenu} <ArrowRight size={15} />
           </button>
         </div>
 
@@ -533,32 +514,6 @@ export default function Home() {
         </div>
       )}
 
-      {monoOpen && (
-        <div className="modal-backdrop" onClick={() => setMonoOpen(false)}>
-          <form className="request-modal" onClick={e => e.stopPropagation()} onSubmit={submitMono}>
-            <button type="button" className="modal-close" onClick={() => setMonoOpen(false)} aria-label="Close"><X /></button>
-            <div className="eyebrow"><span /> {t.monoEyebrow}</div>
-            <h2>{t.monoH2}</h2>
-            <p>{t.monoP}</p>
-            <label>{t.mName}<input required value={monoForm.name} onChange={e => setMonoForm({ ...monoForm, name: e.target.value })} placeholder={t.mNamePh} /></label>
-            <label>{t.mPhone}<input required value={monoForm.phone} onChange={e => setMonoForm({ ...monoForm, phone: e.target.value })} placeholder="+234..." /></label>
-            <label>{t.mLoc}<input required value={monoForm.location} onChange={e => setMonoForm({ ...monoForm, location: e.target.value })} placeholder={t.mLocPh} /></label>
-            <label>{t.monoItem}<input required value={monoForm.item} onChange={e => setMonoForm({ ...monoForm, item: e.target.value })} placeholder={t.monoItemPh} /></label>
-            <label>{t.monoInit}<input className="mono-input" required maxLength={3} value={monoForm.initials} onChange={e => setMonoForm({ ...monoForm, initials: cleanInitials(e.target.value) })} placeholder={t.monoPh} /></label>
-            <div className="pm-label">{t.monoWay}</div>
-            <div className="size-row">{(["embroidery", "stamp"] as const).map(w => <button type="button" key={w} className={monoForm.way === w ? "size on" : "size"} onClick={() => setMonoForm({ ...monoForm, way: w })}>{w === "stamp" ? t.monoStamp : t.monoEmb}</button>)}</div>
-            <label>{t.mTailor}
-              <select value={monoForm.tailor} onChange={e => setMonoForm({ ...monoForm, tailor: e.target.value })}>
-                <option value="">—</option>
-                {tailors.map(x => <option key={x.name}>{x.name}</option>)}
-              </select>
-            </label>
-            <label>{t.mDetails}<textarea value={monoForm.details} onChange={e => setMonoForm({ ...monoForm, details: e.target.value })} placeholder={t.mDetailsPh} /></label>
-            <button className="primary-btn full" type="submit">{t.monoSubmit} <ArrowRight size={16} /></button>
-          </form>
-        </div>
-      )}
-
       {/* CART DRAWER */}
       <div className={cartOpen ? "drawer-backdrop show" : "drawer-backdrop"} onClick={() => setCartOpen(false)} />
       <aside className={cartOpen ? "drawer cart-drawer open" : "drawer cart-drawer"} aria-hidden={!cartOpen}>
@@ -641,15 +596,15 @@ export default function Home() {
                   <button onClick={() => setYards(String(yn + 1))} aria-label="+"><Plus size={14} /></button>
                 </div>
                 {yn > 0 && <div className="seller-line">{yn} {yn === 1 ? t.yard : t.yards} = {money(viewing.price * yn)}</div>}
-              </> : <>
+              </> : isMonogram(viewing.type) ? <p className="seller-line">{t.monoHint}</p> : <>
                 <div className="pm-label">{t.chooseSize}</div>
                 <div className="size-row">{(viewing.sizes ?? t.sizes).map(s => <button key={s} className={size === s ? "size on" : "size"} onClick={() => setSize(s)}>{s}</button>)}</div>
               </>}
               {viewing.soldOut
                 ? <button className="primary-btn full" disabled style={{ opacity: .5 }}>{t.tpSoldOut}</button>
                 : <>
-                  <button className="primary-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vTex ? "" : size, true, vTex ? yn : 1)}>{t.buyNow} <ShoppingBag size={16} /></button>
-                  <button className="outline-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vTex ? "" : size, false, vTex ? yn : 1)}>{t.addBag}</button>
+                  <button className="primary-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vNoSize ? "" : size, true, vTex ? yn : 1)}>{t.buyNow} <ShoppingBag size={16} /></button>
+                  <button className="outline-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vNoSize ? "" : size, false, vTex ? yn : 1)}>{t.addBag}</button>
                 </>}
               {viewing.ownerId && <button className="outline-btn full" onClick={() => { const v = viewing; setViewing(null); setChatTailor(normTailor({ name: v.seller, city: v.location, phone: store.stores.find(x => x.name === v.seller)?.phone ?? "", initials: v.seller.slice(0, 2).toUpperCase() })); }}><MessageCircle size={17} /> {t.pmChatSeller}</button>}
               {sellerPhone(viewing) && <a className="outline-btn full" href={`tel:+${sellerPhone(viewing)}`}><Phone size={17} /> {t.callSeller}</a>}

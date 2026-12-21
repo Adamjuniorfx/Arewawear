@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { ORDER_STATUSES, TYPES, useStore, type OrderStatus, type Product, type SellerStore, type TrackKind, type TrackStep } from "../store";
 import { NG_STATES, useAuthUser } from "../auth";
-import { capSizes, isClothing, isTextile, lineText, monoOf, numbersOnly } from "../lines";
+import { capSizes, isClothing, isMonogram, isTextile, lineText, monoOf, numbersOnly } from "../lines";
 
 type Lang = "en" | "ha";
 const L = {
@@ -18,6 +18,7 @@ const L = {
     addH: "Add a product", editH: "Edit product", addP: "Your product appears on the main page as soon as you save it.", photo: "Choose photo", name: "Product name", price: "Price (₦)", cat: "Category", sizes: "Sizes available", lengths: "Lengths you sell", stock: "Quantity in stock (optional)", desc: "Short description (optional)",
     add: "Add product", update: "Save changes", cancel: "Cancel", edit: "Edit", del: "Delete", soldOut: "Sold out", markSold: "Mark sold out", markBack: "Back in stock", noProducts: "You have not added any product yet.",
     needPhoto: "Choose a photo first.", needName: "Write the product name.", needPrice: "Enter a price.", needSize: "Choose at least one size.",
+    monoHint: "Buyers add their initials and choose embroidery or stamp in their bag, so enter the price of one piece.",
     capSize: "Cap size (numbers only, e.g. 56 or 56, 57)", needCapSize: "Enter the cap size as a number, e.g. 56 or 56, 57.", pricePerYard: "Price per yard (₦)", yardHint: "Buyers choose how many yards they want, so your price is per yard and no sizes are needed.", quickP: "Caps and accessories only need a photo, the product name, a price and a size. The description is optional.", monoOffer: "Offer monogram (initials embroidered or stamped)", monoFee: "Monogram fee (₦, 0 = free)", monoWays: "Monogram done by", needWay: "Choose embroidery, stamp or both for the monogram.", perYard: "per yard", yard: "yard", yards: "yards", monoInit: "Initials", monoEmb: "Embroidery", monoStamp: "Stamp",
     dlv: "Delivery", pkp: "Pickup", cashPay: "Cash", transferPay: "Bank transfer",
     noOrders: "No orders yet. Orders for your products appear here when buyers order from the bag.", buyer: "Buyer", status: "Status", whatsapp: "Call", yourTotal: "Your items", size: "Size", guest: "Guest buyer",
@@ -36,6 +37,7 @@ const L = {
     addH: "Ƙara kaya", editH: "Gyara kaya", addP: "Kayanka zai bayyana a babban shafi da zarar ka ajiye.", photo: "Zaɓi hoto", name: "Sunan kaya", price: "Farashi (₦)", cat: "Rukuni", sizes: "Girman da ake da shi", lengths: "Tsawon yadin da kake sayarwa", stock: "Adadin da ke hannu (ba dole ba)", desc: "Ɗan bayani (ba dole ba)",
     add: "Ƙara kaya", update: "Ajiye gyara", cancel: "Soke", edit: "Gyara", del: "Share", soldOut: "An sayar duka", markSold: "Alama: an sayar duka", markBack: "An sake samu", noProducts: "Ba ka ƙara kaya ba tukuna.",
     needPhoto: "Zaɓi hoto tukuna.", needName: "Rubuta sunan kaya.", needPrice: "Rubuta farashi.", needSize: "Zaɓi aƙalla girma ɗaya.",
+    monoHint: "Masu saye suna ƙara harafinsu, su zaɓi zane ko tambari a jaka, don haka rubuta farashin yanki ɗaya.",
     capSize: "Girman hula (lambobi kawai, misali 56 ko 56, 57)", needCapSize: "Rubuta girman hula da lamba, misali 56 ko 56, 57.", pricePerYard: "Farashin kowace yadi (₦)", yardHint: "Masu saye suna zaɓar adadin yadi da suke so, don haka farashinka kowace yadi ne, ba a buƙatar girma.", quickP: "Huluna da kayan ado suna buƙatar hoto, sunan kaya, farashi da girma kawai. Bayani ba dole ba ne.", monoOffer: "Ina yin monogram (harafin suna da dinki ko tambari)", monoFee: "Kuɗin monogram (₦, 0 = kyauta)", monoWays: "Hanyar monogram", needWay: "Zaɓi dinkin zare, tambari ko duka biyu don monogram.", perYard: "a kowace yadi", yard: "yadi", yards: "yadi", monoInit: "Harafi", monoEmb: "Dinkin zare", monoStamp: "Tambari",
     dlv: "Kai gida", pkp: "Ɗauka", cashPay: "Kuɗi a hannu", transferPay: "Tura ta banki",
     noOrders: "Babu oda tukuna. Odar kayanka za ta bayyana a nan idan masu saye sun yi oda.", buyer: "Mai saye", status: "Matsayi", whatsapp: "Call", yourTotal: "Kayanka", size: "Girma", guest: "Baƙon mai saye",
@@ -49,7 +51,7 @@ const L = {
 type Tab = "products" | "orders" | "chats" | "pay" | "profile";
 const SIZES = ["S", "M", "L", "XL", "XXL"];
 // Textiles are priced per yard, so they have no size list: the buyer enters how many yards.
-const optsFor = (type: string) => (isTextile(type) ? [] : SIZES);
+const optsFor = (type: string) => (isTextile(type) || isMonogram(type) ? [] : SIZES);
 const money = (n: number) => "₦" + (n || 0).toLocaleString("en-NG");
 const digits = (p: string) => { const d = p.replace(/\D/g, ""); return d.startsWith("0") ? "234" + d.slice(1) : d; };
 const fmt = (s: string) => new Date(s).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
@@ -167,11 +169,11 @@ function Products({ t, me, store, say }: P & { say: (m: string) => void }) {
     if (!(Number(f.price) > 0)) { setErr(t.needPrice); return; }
     const capNums = capSizes(f.sizeText);
     if (cap && !capNums.length) { setErr(t.needCapSize); return; }
-    if (!isTextile(f.type) && !cap && !f.sizes.length) { setErr(t.needSize); return; }
+    if (!isTextile(f.type) && !isMonogram(f.type) && !cap && !f.sizes.length) { setErr(t.needSize); return; }
     if (f.mono && !isTextile(f.type) && !f.monoWays.length) { setErr(t.needWay); return; }
     const stock = f.stock === "" ? undefined : Math.max(0, Number(f.stock));
-    // monogram: the seller's fee and methods when on, null when off, nothing for Textiles
-    const monogram = isTextile(f.type) ? undefined : f.mono ? { fee: Math.round(Number(f.monoFee) || 0), ways: f.monoWays } : null;
+    // monogram: the seller's fee and methods when on, null when off, nothing for Textiles and for Monogram items (the item is the monogram)
+    const monogram = isTextile(f.type) || isMonogram(f.type) ? undefined : f.mono ? { fee: Math.round(Number(f.monoFee) || 0), ways: f.monoWays } : null;
     const sizes = cap ? capNums : optsFor(f.type).filter(s => f.sizes.includes(s));
     const base = { name: f.name.trim(), price: Math.round(Number(f.price)), type: f.type, image: img, stock, desc: f.desc.trim() || undefined, sizes, monogram };
     if (editId != null) {
@@ -184,6 +186,7 @@ function Products({ t, me, store, say }: P & { say: (m: string) => void }) {
   }
   // Caps & accessories get a quick form when adding (no stock field); Textiles are priced per yard
   const tex = isTextile(f.type);
+  const mon = isMonogram(f.type);
   const cap = f.type === "Caps & accessories";
   const quick = f.type === "Caps & accessories" && editId == null;
   const patch = (id: number, p: Partial<Product>) => store.saveProducts(store.products.map(x => (x.id === id ? { ...x, ...p } : x)));
@@ -202,11 +205,13 @@ function Products({ t, me, store, say }: P & { say: (m: string) => void }) {
         </div>
         {tex
           ? <p className="tw-note">{t.yardHint}</p>
-          : cap
-            ? <label>{t.capSize}<input inputMode="numeric" value={f.sizeText} onChange={e => setF({ ...f, sizeText: numbersOnly(e.target.value) })} /></label>
+          : mon
+            ? <p className="tw-note">{t.monoHint}</p>
+            : cap
+              ? <label>{t.capSize}<input inputMode="numeric" value={f.sizeText} onChange={e => setF({ ...f, sizeText: numbersOnly(e.target.value) })} /></label>
             : <div><div className="tw-lbl">{t.sizes}</div><div className="tw-sizes">{optsFor(f.type).map(s => <button type="button" key={s} className={f.sizes.includes(s) ? "on" : ""} onClick={() => togSize(s)}>{s}</button>)}</div></div>}
         {!quick && <label>{t.stock}<input inputMode="numeric" value={f.stock} onChange={e => setF({ ...f, stock: e.target.value.replace(/\D/g, "") })} /></label>}
-        {!tex && <div className="mono-set">
+        {!tex && !mon && <div className="mono-set">
           <label className="mono-check"><input type="checkbox" checked={f.mono} onChange={e => setF({ ...f, mono: e.target.checked })} />{t.monoOffer}</label>
           {f.mono && <>
             <label>{t.monoFee}<input inputMode="numeric" value={f.monoFee} onChange={e => setF({ ...f, monoFee: e.target.value.replace(/\D/g, "") })} /></label>
