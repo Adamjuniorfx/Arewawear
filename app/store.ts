@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { cloudEnabled, useAuth, myUid, watchCollection, watchDoc, cloudSet, cloudSync, cloudRpc } from "./cloud";
+import { cloudEnabled, useAuth, myUid, watchCollection, watchDoc, cloudSet, cloudSync, cloudRpc, cloudFetchDoc, cloudSave } from "./cloud";
 
 export const px = (id: number, w = 900) => `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=${w}`;
 
@@ -321,6 +321,17 @@ export function useStore() {
     return null;
   };
 
+  /** A tailor sets his own queue and timing. Only those three fields change, and a refused save is reported, not hidden. */
+  const saveShopCapacity = async (ownerId: string, cap: { queueBase: number; avgDays: number; workers: number }): Promise<void> => {
+    const mine = tailors.find(t => !!t.ownerId && t.ownerId === ownerId);
+    if (!mine) throw new Error("no shop");
+    if (!cloud) { saveTailors(tailors.map(t => (t === mine ? { ...t, ...cap } : t))); return; }
+    const id = slug(mine.name);
+    const row = (await cloudFetchDoc("tailors", id)) as Tailor | null; // a fresh copy, so nothing else on the record is overwritten
+    if (!row || row.ownerId !== ownerId) throw new Error("not your shop");
+    await cloudSave("tailors", id, { ...row, ...cap });
+    setT(v => v.map(t => (t.ownerId === ownerId ? { ...t, ...cap } : t)));
+  };
   const exportAll = () => JSON.stringify({ products: pView, tailors: tView, orders, requests, settings: stripPin(settings), reviews: rView, messages, jobs, posts, stores }, null, 2);
   const importAll = (json: string) => {
     const d = JSON.parse(json);
@@ -351,7 +362,7 @@ export function useStore() {
   };
 
   return {
-    products: pView, tailors: tView, orders, requests, settings, reviews: rView, messages, jobs, posts, savePosts, stores, saveStores, ensureStore, saveStoreProfile, ensureTailor, saveTailorProfile,
+    products: pView, tailors: tView, orders, requests, settings, reviews: rView, messages, jobs, posts, savePosts, stores, saveStores, ensureStore, saveStoreProfile, ensureTailor, saveTailorProfile, saveShopCapacity,
     saveReviews, saveMessages, saveJobs, addReview, addMessage, addJob, saveProducts, saveTailors, saveOrders, saveRequests, saveSettings, addOrder, markOrderPaid, addRequest,
     exportAll, importAll, resetAll,
     shopsReady,
