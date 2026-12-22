@@ -3,6 +3,7 @@
 import { adminLogin, adminLogout, cloudDelete, cloudFetchDoc, cloudSave, watchCollectionRows, watchRpc } from "../cloud";
 import { useAuthUser } from "../auth";
 import { useEffect, useRef, useState } from "react";
+import { Menu, X } from "lucide-react";
 import {
   useStore, defaultSettings, TYPES, ORDER_STATUSES, REQUEST_STATUSES, JOB_STATUSES, GARMENTS, normTailor, tailorQueue, commissionRate, commissionOn,
   type Product, type Tailor, type Order, type CustomRequest, type Settings, type SewJob,
@@ -63,6 +64,8 @@ export default function Admin() {
   const [bad, setBad] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [tab, setTab] = useState<Tab>("dashboard");
+  // On phones the tab list sits behind the hamburger button; this tracks whether it is open.
+  const [navOpen, setNavOpen] = useState(false);
   // Verification on the Users tab. Badges and ID checks are keyed by account id. Email and phone flags come from an admin-only database function.
   const [badgeMap, setBadgeMap] = useState<Record<string, boolean>>({});
   const [idMap, setIdMap] = useState<Record<string, string>>({});
@@ -246,21 +249,27 @@ export default function Admin() {
 
   return (
     <div className="ad-shell">
-      <aside className="ad-side">
+      <aside className={navOpen ? "ad-side open" : "ad-side"}>
         <div className="ad-brand"><span className="ad-logo sm">AW</span> ArewaWear <small>Admin</small></div>
-        <nav>
-          {TABS.map(t => (
-            <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
-              <span>{t.icon}</span> {t.label}
-              {t.id === "orders" && newOrders > 0 && <b>{newOrders}</b>}
-              {t.id === "requests" && newReq > 0 && <b>{newReq}</b>}
-              {t.id === "jobs" && newJobs > 0 && <b>{newJobs}</b>}
-              {t.id === "messages" && waiting > 0 && <b>{waiting}</b>}
-            </button>
-          ))}
-        </nav>
-        <div className="ad-side-foot"><a href="/">🌐 View shop</a><button onClick={logout}>Sign out</button></div>
+        <button className="ad-burger" type="button" aria-label={navOpen ? "Close menu" : "Open menu"} aria-expanded={navOpen} onClick={() => setNavOpen(o => !o)}>
+          {navOpen ? <X size={20} /> : <Menu size={20} />}
+        </button>
+        <div className="ad-menu">
+          <nav>
+            {TABS.map(t => (
+              <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => { setTab(t.id); setNavOpen(false); }}>
+                <span>{t.icon}</span> {t.label}
+                {t.id === "orders" && newOrders > 0 && <b>{newOrders}</b>}
+                {t.id === "requests" && newReq > 0 && <b>{newReq}</b>}
+                {t.id === "jobs" && newJobs > 0 && <b>{newJobs}</b>}
+                {t.id === "messages" && waiting > 0 && <b>{waiting}</b>}
+              </button>
+            ))}
+          </nav>
+          <div className="ad-side-foot"><a href="/">🌐 View shop</a><button onClick={logout}>Sign out</button></div>
+        </div>
       </aside>
+      {navOpen && <div className="ad-scrim" onClick={() => setNavOpen(false)} />}
 
       <main className="ad-main">
         {tab === "dashboard" && (
