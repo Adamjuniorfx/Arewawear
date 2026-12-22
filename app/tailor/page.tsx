@@ -3,7 +3,7 @@
 import "./tailor.css";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { GARMENTS, JOB_STATUSES, readyInDays, tailorQueue, useStore, type JobStatus, type SewJob, type Tailor, type TailorPay } from "../store";
+import { GARMENTS, JOB_STATUSES, useStore, type JobStatus, type SewJob, type Tailor, type TailorPay } from "../store";
 import { useAuthUser } from "../auth";
 import { AppLoader } from "../app-loader";
 
@@ -20,7 +20,7 @@ const L = {
     noChats: "No messages yet. Customers who chat with your shop will appear here.", reply: "Write a reply…", send: "Send", guest: "Guest customer",
     payH: "How customers pay you", bank: "Bank name", accName: "Account name", accNo: "Account number", cash: "Accept cash when the customer collects or receives the clothes", dep: "Deposit to start sewing (%)", payNote: "Customers see these details when they choose bank transfer.",
     save: "Save", saved: "Saved",
-    qTitle: "Your queue and timing", qHint: "Customers see these numbers when they choose your shop. Change them whenever your work load changes.", qNow: "A new cloth would be ready in about {n} days.", qFail: "Could not save. Check your connection and try again.",
+    qTitle: "Your queue and timing", qHint: "Customers see these numbers when they choose your shop. Change them whenever your work load changes.", clothDays: "Days to sew this cloth", qFail: "Could not save. Check your connection and try again.",
     shopName: "Shop name", specialty: "What you sew (e.g. Babban riga, Kaftan)", bio: "About your shop", city: "City / State", address: "Workshop address", phone: "Phone / WhatsApp number",
     days: "Days to finish one cloth", workers: "People sewing at the same time", queue: "Clothes already waiting", prices: "Sewing price for each outfit (₦)",
     garments: ["Babban riga", "Kaftan / Senator", "Women's traditional wear", "Other custom outfit"],
@@ -37,7 +37,7 @@ const L = {
     noChats: "Babu saƙo tukuna. Kwastomomin da suka yi magana da shagonka za su bayyana a nan.", reply: "Rubuta amsa…", send: "Aika", guest: "Kwastoma baƙo",
     payH: "Yadda kwastomomi za su biya ka", bank: "Sunan banki", accName: "Sunan asusu", accNo: "Lambar asusu", cash: "Karɓi kuɗi a hannu lokacin da kwastoma ya karɓi kayan", dep: "Kuɗin farawa dinki (%)", payNote: "Kwastomomi suna ganin waɗannan bayanai idan suka zaɓi tura ta banki.",
     save: "Ajiye", saved: "An ajiye",
-    qTitle: "Jerin yadin da ke jira da lokaci", qHint: "Kwastomomi suna ganin waɗannan lambobi idan sun zaɓi shagonka. Ka canza su duk lokacin da aikinka ya canja.", qNow: "Yadi sabo zai kasance a shirye cikin kusan kwanaki {n}.", qFail: "Ba a iya ajiyewa ba. Duba intanet ka sake gwadawa.",
+    qTitle: "Jerin yadin da ke jira da lokaci", qHint: "Kwastomomi suna ganin waɗannan lambobi idan sun zaɓi shagonka. Ka canza su duk lokacin da aikinka ya canja.", clothDays: "Kwanakin dinka wannan yadin", qFail: "Ba a iya ajiyewa ba. Duba intanet ka sake gwadawa.",
     shopName: "Sunan shago", specialty: "Abin da kake dinka (misali Babban riga, Kaftan)", bio: "Game da shagonka", city: "Birni / Jiha", address: "Adireshin wurin dinki", phone: "Lambar waya / WhatsApp",
     days: "Kwanaki don kammala yadi ɗaya", workers: "Masu dinki a lokaci ɗaya", queue: "Yadin da ke jira", prices: "Farashin dinki na kowane iri (₦)",
     garments: ["Babban riga", "Kaftan / Senator", "Kayan gargajiya na mata", "Wani dinki na musamman"],
@@ -144,7 +144,7 @@ export default function TailorHome() {
           {TABS.map(x => <button key={x.id} className={cur === x.id ? "on" : ""} onClick={() => setTab(x.id)}><span>{x.icon}</span>{x.label}{x.n ? <b>{x.n}</b> : null}</button>)}
         </nav>
 
-        {cur === "orders" && <><Capacity t={t} shop={shop} jobs={myJobs} store={store} say={say} /><Orders t={t} jobs={myJobs} store={store} say={say} /></>}
+        {cur === "orders" && <><Capacity t={t} shop={shop} store={store} say={say} /><Orders t={t} jobs={myJobs} store={store} say={say} /></>}
         {cur === "work" && <Work t={t} shop={shop} store={store} say={say} />}
         {cur === "chats" && <Chats t={t} shop={shop} store={store} />}
         {cur === "pay" && <Pay t={t} shop={shop} store={store} say={say} />}
@@ -158,14 +158,13 @@ export default function TailorHome() {
 type P = { t: (typeof L)["en"]; store: ReturnType<typeof useStore> };
 
 /** The tailor sets his own queue and timing. Buyers see the new estimate; a refused save is shown, not hidden. */
-function Capacity({ t, shop, jobs, store, say }: P & { shop: Tailor; jobs: SewJob[]; say: (m: string) => void }) {
+function Capacity({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) => void }) {
   const [f, setF] = useState({ queueBase: String(shop.queueBase), avgDays: String(shop.avgDays), workers: String(shop.workers) });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const num = (k: "queueBase" | "avgDays" | "workers") => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value.replace(/\D/g, "") });
   const cap = { queueBase: Math.max(0, Math.round(Number(f.queueBase)) || 0), avgDays: Math.round(Number(f.avgDays)), workers: Math.max(1, Math.round(Number(f.workers)) || 1) };
   const daysOk = cap.avgDays >= 1 && cap.avgDays <= 60;
-  const estimate = daysOk ? readyInDays({ ...shop, ...cap }, tailorQueue({ ...shop, ...cap }, jobs)) : 0;
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!daysOk) { setErr(t.errDays); return; }
@@ -183,7 +182,6 @@ function Capacity({ t, shop, jobs, store, say }: P & { shop: Tailor; jobs: SewJo
         <label>{t.days}<input inputMode="numeric" value={f.avgDays} onChange={num("avgDays")} /></label>
         <label>{t.workers}<input inputMode="numeric" value={f.workers} onChange={num("workers")} /></label>
       </div>
-      {daysOk && <p className="au-note">{t.qNow.replace("{n}", String(estimate))}</p>}
       {err && <div className="tw-err">{err}</div>}
       <button className="primary-btn" disabled={busy}>{t.save}</button>
     </form>
@@ -192,7 +190,7 @@ function Capacity({ t, shop, jobs, store, say }: P & { shop: Tailor; jobs: SewJo
 
 function Orders({ t, jobs, store, say }: P & { jobs: ReturnType<typeof useStore>["jobs"]; say: (m: string) => void }) {
   const [open, setOpen] = useState("");
-  const patch = (id: string, p: Partial<{ status: JobStatus; paid: boolean; sewnPhoto: string; sewnAt: string }>) => store.saveJobs(store.jobs.map(j => (j.id === id ? { ...j, ...p } : j)));
+  const patch = (id: string, p: Partial<{ status: JobStatus; paid: boolean; sewnPhoto: string; sewnAt: string; sewDays: number; sewDaysAt: string }>) => store.saveJobs(store.jobs.map(j => (j.id === id ? { ...j, ...p } : j)));
   // photo of the finished cloth for one order; the buyer sees it in "My sewn cloth"
   async function pickSewn(id: string, e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -200,6 +198,12 @@ function Orders({ t, jobs, store, say }: P & { jobs: ReturnType<typeof useStore>
     if (!f) return;
     try { patch(id, { sewnPhoto: await fileToDataUrl(f, 640, 0.75), sewnAt: new Date().toISOString() }); say(t.saved); }
     catch { say(t.sewnFail); }
+  }
+  function saveDays(e: React.FormEvent<HTMLFormElement>, id: string) {
+    e.preventDefault();
+    const n = Number(new FormData(e.currentTarget).get("days"));
+    if (!Number.isInteger(n) || n < 1 || n > 60) { say(t.errDays); return; }
+    patch(id, { sewDays: n, sewDaysAt: new Date().toISOString() }); say(t.saved);
   }
   if (!jobs.length) return <div className="tw-empty">{t.noOrders}</div>;
   return (
@@ -226,6 +230,12 @@ function Orders({ t, jobs, store, say }: P & { jobs: ReturnType<typeof useStore>
             <label className="tw-check"><input type="checkbox" checked={j.paid} onChange={e => patch(j.id, { paid: e.target.checked })} /> {t.paid}</label>
             <a className="tw-btn" target="_blank" rel="noreferrer" href={`tel:+${digits(j.phone)}`}>{t.whatsapp}</a>
           </div>
+          {j.status !== "delivered" && j.status !== "cancelled" && (
+            <form className="tw-days" key={j.sewDays ?? 0} onSubmit={e => saveDays(e, j.id)}>
+              <label>{t.clothDays}<input name="days" type="number" inputMode="numeric" min="1" max="60" defaultValue={j.sewDays ?? ""} /></label>
+              <button className="tw-sewn-btn">{t.save}</button>
+            </form>
+          )}
           <div className="tw-sewn">
             <span className="tw-sewn-hint">{t.sewnHint}</span>
             {j.sewnPhoto && <img src={j.sewnPhoto} alt={j.garment} />}

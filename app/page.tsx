@@ -677,6 +677,7 @@ export default function Home() {
                       <div key={j.id} className="my-order sew-job">
                         <div className="mo-head"><strong>{new Date(j.date).toLocaleDateString("en-NG")}</strong><span className={"sew-pill " + (j.status === "delivered" ? "ok" : j.status === "cancelled" ? "off" : "")}>{t.jobStatus[j.status]}</span></div>
                         <small>{j.tailor} · {j.garment}</small>
+                        {!!j.sewDays && !!j.sewDaysAt && j.status !== "delivered" && j.status !== "cancelled" && !j.sewnPhoto && <small className="sew-days">⏱ {t.sewDays.replace("{n}", String(j.sewDays)).replace("{date}", new Date(Date.parse(j.sewDaysAt) + j.sewDays * 86400000).toLocaleDateString("en-NG"))}</small>}
                         {j.status !== "cancelled" && <ol className="sew-steps">{flow.map((s, i) => <li key={s} className={i === cur ? "now" : i < cur ? "done" : ""}>{t.jobStatus[s]}</li>)}</ol>}
                         <div className="mo-total">{t.ordTotal} {money(j.total)}</div>
                       </div>

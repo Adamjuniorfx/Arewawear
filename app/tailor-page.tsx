@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, MapPin, MessageCircle, Phone, Scissors, Star, X, Send, Check } from "lucide-react";
 import { dict } from "./i18n";
-import { GARMENTS, readyInDays, tailorPay, tailorQueue, tailorRating, commissionRate, commissionOn, type SewJob, type Tailor, type useStore } from "./store";
+import { GARMENTS, tailorPay, tailorQueue, tailorRating, commissionRate, commissionOn, type SewJob, type Tailor, type useStore } from "./store";
 
 type T = (typeof dict)["en"];
 import { fullAddress, type Account } from "./auth";
@@ -30,7 +30,6 @@ export function Stars({ value, size = 16, onPick }: { value: number; size?: numb
 export function TailorPage({ t, account, tailor, store, onClose, onChat, onSew }: { t: T; account?: Account | null; tailor: Tailor; store: Store; onClose: () => void; onChat: () => void; onSew: () => void }) {
   const queue = tailorQueue(tailor, store.jobs);
   const { avg, count } = tailorRating(tailor, store.reviews);
-  const days = readyInDays(tailor, queue);
   const reviews = store.reviews.filter(r => r.tailor === tailor.name);
   const posts = store.posts.filter(p => p.tailor === tailor.name);
   const contact = tailor.phone || store.settings.whatsapp;
@@ -67,7 +66,6 @@ export function TailorPage({ t, account, tailor, store, onClose, onChat, onSew }
           <div><small>{t.tpAvg}</small><strong>{tailor.avgDays}</strong><span>{t.tpPerCloth}</span></div>
           <div><small>{t.orders}</small><strong>{tailor.jobs}</strong><span>{t.tpDays === "days" ? "completed" : "an kammala"}</span></div>
         </div>
-        <div className="tp-ready">⏱ {t.tpReady.replace("{n}", String(days))}</div>
 
         <h2 className="tp-h">{t.tpPrices}</h2>
         <div className="tp-prices">
