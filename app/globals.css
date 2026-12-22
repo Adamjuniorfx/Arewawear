@@ -405,6 +405,11 @@ footer { background: var(--g900); color: #cfe3bd; padding: 56px 6% 28px; border-
 .footer-top p { margin: 0; font-size: 14px; max-width: 280px; line-height: 1.6; }
 .footer-links { display: flex; gap: 24px; font-size: 14px; font-weight: 600; }
 .footer-links a:hover { color: var(--lime); }
+.footer-contact { display: grid; gap: 10px; }
+.footer-contact a { color: #fff; font-weight: 600; }
+.footer-contact a:hover { color: var(--lime); }
+.footer-link-btn { background: none; border: 0; padding: 0; color: #fff; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.footer-link-btn:hover { color: var(--lime); }
 .footer-bottom { padding-top: 24px; font-size: 12px; color: #8fb07a; }
 
 /* toast + modal */
@@ -494,8 +499,21 @@ footer { background: var(--g900); color: #cfe3bd; padding: 56px 6% 28px; border-
 .wa-float {
   position: fixed; right: 22px; bottom: 22px; z-index: 35; width: 58px; height: 58px; border-radius: 50%;
   background: #25d366; color: #fff; display: grid; place-items: center; box-shadow: 0 12px 30px -8px rgba(37, 211, 102, .7); transition: .25s;
+  border: 0; padding: 0; cursor: pointer;
 }
 .wa-float:hover { transform: scale(1.08); }
+.contact-scrim { position: fixed; inset: 0; z-index: 65; }
+.contact-pop {
+  position: fixed; right: 22px; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 70; background: #fff; border-radius: 20px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .18); padding: 8px; display: grid; min-width: 230px;
+}
+.contact-pop a, .contact-pop button {
+  display: flex; align-items: center; gap: 10px; padding: 13px 14px; border-radius: 14px; font: inherit; font-size: 14px; font-weight: 600;
+  color: #1f3a2a; background: none; border: 0; text-decoration: none; cursor: pointer; text-align: left;
+}
+.contact-pop a:hover, .contact-pop button:hover { background: var(--lime-soft); }
+@media (max-width: 650px) { .contact-pop { right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); } }
+.support-h { font-size: 16px; margin: 26px 0 8px; }
 
 .cart-drawer { gap: 18px; }
 .cart-title { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; }

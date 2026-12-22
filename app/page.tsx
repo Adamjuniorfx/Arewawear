@@ -5,10 +5,10 @@ import OrderStatus from "./order-status";
 import { useEffect, useState } from "react";
 import {
   Search, ShoppingBag, MapPin, Star, ArrowRight, ArrowUpRight, Scissors, ShieldCheck, Menu, X,
-  SlidersHorizontal, Heart, CheckCircle2, Sparkles, Shirt, Crown, Truck, Plus, Minus, Trash2, MessageCircle, User, Store, Layers, Phone, Package, Type,
+  SlidersHorizontal, Heart, CheckCircle2, Sparkles, Shirt, Crown, Truck, Plus, Minus, Trash2, MessageCircle, User, Store, Layers, Phone, Package, Type, Mail,
 } from "lucide-react";
 import { dict, type Lang } from "./i18n";
-import { px, useStore, normTailor, tailorQueue, tailorRating, commissionRate, commissionOn, JOB_STATUSES, type JobStatus, type Order, type Product, type Tailor, type TrackStep } from "./store";
+import { px, useStore, normTailor, tailorQueue, tailorRating, commissionRate, commissionOn, JOB_STATUSES, SUPPORT_NAME, SUPPORT_EMAIL, type JobStatus, type Order, type Product, type Tailor, type TrackStep } from "./store";
 import { TailorPage, ChatSheet, SewWizard } from "./tailor-page";
 import { useAuthUser, fullAddress, type Role } from "./auth";
 import { AuthSheet, type AuthMode } from "./auth-sheet";
@@ -71,6 +71,10 @@ export default function Home() {
   const products = allProducts.filter(x => !x.hidden && !(x.ownerId && closedOwners.has(x.ownerId)));
   // buyers only reach the shop by phone call; everything else happens in the app
   const supportPhone = settings.whatsapp.replace(/\D/g, "");
+  const [contactOpen, setContactOpen] = useState(false);   // the call button's menu
+  const [supportOpen, setSupportOpen] = useState(false);   // the footer's Support sheet
+  // live chat goes to ArewaWear Support; signed-out people sign in first, so every message has a buyer name to answer
+  const openLiveChat = () => { if (!account) { openAuth("signin"); return; } setChatTailor(normTailor({ name: SUPPORT_NAME, city: "", phone: supportPhone, initials: "AW" })); };
   // tailor cards name the clothes by group: men's (Kayan maza) and women's (Kayan mata)
   const groupLabel = (s?: string) => (s ?? "").replace(/babban riga/gi, "Kayan maza").replace(/women['’]s traditional( wear)?/gi, "Kayan mata");
   const trackLabel = (s: TrackStep) => (s.kind === "reached" ? t.trk.reached.replace("{place}", s.place ?? "") : t.trk[s.kind]);
@@ -476,7 +480,11 @@ export default function Home() {
         <div className="footer-top">
           <Logo className="footer-brand" />
           <p>{t.footerLine}</p>
-          <p className="support-line"><Phone size={14} /> {t.supportLine} <a href={`tel:+${supportPhone}`}>+{supportPhone}</a></p>
+          <div className="footer-contact">
+            <p><Phone size={14} /> {t.supportLine} <a href={`tel:+${supportPhone}`}>+{supportPhone}</a></p>
+            <p><Mail size={14} /> {t.emailLine} <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>
+            <p><MessageCircle size={14} /> <button className="footer-link-btn" onClick={() => setSupportOpen(true)}>{t.supportFooter}</button></p>
+          </div>
           <div className="footer-links">
             <a href="#shop">{t.shop.charAt(0) + t.shop.slice(1).toLowerCase()}</a><a href="#tailors">{t.findTailor}</a><a href="#how">{t.how}</a><a href="#sell">{t.becomeSeller}</a>
           </div>
@@ -625,9 +633,29 @@ export default function Home() {
       {sewTailor && <SewWizard t={t} account={account} tailor={sewTailor} store={store} onBack={() => setSewTailor(null)} onClose={() => { setSewTailor(null); setViewTailor(null); }} onChat={() => setChatTailor(sewTailor)} />}
       {authOpen && <AuthSheet t={t} auth={auth} mode={authOpen.mode} presetRole={authOpen.role} settings={settings} supportPhone={supportPhone} onClose={() => setAuthOpen(null)} onOpenShop={r => { setAuthOpen(null); go(r === "seller" ? "/seller/" : "/tailor/"); }} />}
       {chatTailor && <ChatSheet t={t} account={account} tailor={chatTailor} store={store} onClose={() => setChatTailor(null)} />}
+      {supportOpen && (
+        <div className="modal-backdrop" onClick={() => setSupportOpen(false)}>
+          <div className="request-modal" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setSupportOpen(false)} aria-label="Close"><X size={20} /></button>
+            <h2>{t.supportTitle}</h2>
+            <p>{t.supportText}</p>
+            <button className="primary-btn full" onClick={() => { setSupportOpen(false); openLiveChat(); }}><MessageCircle size={17} /> {t.liveChat}</button>
+            <h3 className="support-h">{t.guidesTitle}</h3>
+            {t.pfFaqItems.map(([q, a]) => <div className="pf-faq" key={q}><strong>{q}</strong><p>{a}</p></div>)}
+          </div>
+        </div>
+      )}
 
       {/* SUPPORT CALL BUTTON */}
-      <a className="wa-float" href={`tel:+${supportPhone}`} aria-label={t.callSupport}><Phone size={24} /></a>
+      {contactOpen && <div className="contact-scrim" onClick={() => setContactOpen(false)} />}
+      {contactOpen && (
+        <div className="contact-pop">
+          <a href={`mailto:${SUPPORT_EMAIL}`} onClick={() => setContactOpen(false)}><Mail size={18} /> {t.emailUs}</a>
+          <a href={`tel:+${supportPhone}`} onClick={() => setContactOpen(false)}><Phone size={18} /> {t.callUs}</a>
+          <button onClick={() => { setContactOpen(false); openLiveChat(); }}><MessageCircle size={18} /> {t.liveChat}</button>
+        </div>
+      )}
+      <button className="wa-float" onClick={() => setContactOpen(o => !o)} aria-label={t.contactUs} aria-expanded={contactOpen}><Phone size={24} /></button>
 
       {/* MY ORDERS */}
       {ordersOpen && account && (

@@ -75,6 +75,9 @@ export const defaultReviews: Review[] = [
 ];
 
 // 👉 Change the default admin PIN here (you can also change it inside the admin page).
+// The support team's name in the chat. Buyers' messages to it are answered on the admin Messages tab.
+export const SUPPORT_NAME = "ArewaWear Support";
+export const SUPPORT_EMAIL = "arewawearsupport@gmail.com";
 export const defaultSettings: Settings = { whatsapp: "2348000000000", announcementEn: "", announcementHa: "", adminPin: "arewa2026", bankName: "", accountName: "", accountNumber: "", deliveryFee: 2000, commissionPct: 10 };
 
 const KEYS = { products: "aw-products", tailors: "aw-tailors", orders: "aw-orders", requests: "aw-requests", settings: "aw-settings", reviews: "aw-reviews", messages: "aw-messages", jobs: "aw-jobs", posts: "aw-posts", stores: "aw-stores" };

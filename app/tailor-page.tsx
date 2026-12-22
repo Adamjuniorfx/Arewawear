@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, MapPin, MessageCircle, Phone, Scissors, Star, X, Send, Check } from "lucide-react";
 import { dict } from "./i18n";
-import { GARMENTS, tailorPay, tailorQueue, tailorRating, commissionRate, commissionOn, type SewJob, type Tailor, type useStore } from "./store";
+import { GARMENTS, SUPPORT_NAME, tailorPay, tailorQueue, tailorRating, commissionRate, commissionOn, type SewJob, type Tailor, type useStore } from "./store";
 
 type T = (typeof dict)["en"];
 import { fullAddress, type Account } from "./auth";
@@ -125,7 +125,7 @@ export function ChatSheet({ t, account, tailor, store, onClose }: { t: T; accoun
     if (!v) return;
     const first = msgs.length === 0;
     store.addMessage({ tailor: tailor.name, by, from: "user", text: v });
-    if (first) setTimeout(() => store.addMessage({ tailor: tailor.name, by, from: "tailor", text: t.chAuto.replace("{name}", tailor.name), auto: true }), 700);
+    if (first) setTimeout(() => store.addMessage({ tailor: tailor.name, by, from: "tailor", text: tailor.name === SUPPORT_NAME ? t.chAutoSupport : t.chAuto.replace("{name}", tailor.name), auto: true }), 700);
     setText("");
   }
 
