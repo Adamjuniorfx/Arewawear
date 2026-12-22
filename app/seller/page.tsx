@@ -27,7 +27,7 @@ const L = {
     payH: "How buyers pay you", bank: "Bank name", accName: "Account name", accNo: "Account number", cod: "Accept cash on delivery / pickup", pickup: "Buyers can pick up from my address", deliv: "I can deliver", fee: "Delivery fee (₦)", payNote: "Buyers use these details to pay you by bank transfer.",
     save: "Save", saved: "Saved", storeName: "Store name", about: "About your store", city: "City / State", address: "Store address", phone: "Phone / WhatsApp number", openChk: "My store is open (products visible to buyers)",
     errStore: "Enter your store name.", errTaken: "That name is already used. Choose another.", errBank: "Enter bank name, account name and account number.",
-    cats: { "Men's wear": "Men's wear", "Textiles": "Textiles", "Women's wear": "Women's wear", "Caps & accessories": "Caps & accessories" } as Record<string, string>,
+    cats: { "Men's wear": "Men's wear", "Textiles": "Textiles", "Women's wear": "Women's wear", "Readymate": "Readymate", "Caps & accessories": "Caps & accessories" } as Record<string, string>,
   },
   ha: {
     title: "Shagona", main: "Babban shafi", signOut: "Fita", needSignIn: "Shiga don buɗe shagonka.", goMain: "Je babban shafi", notSeller: "Wannan shafi na asusun mai sayarwa ne.", loading: "Ana lodi…",
@@ -46,7 +46,7 @@ const L = {
     payH: "Yadda masu saye za su biya ka", bank: "Sunan banki", accName: "Sunan asusu", accNo: "Lambar asusu", cod: "Karɓi kuɗi a hannu lokacin kai kaya / ɗauka", pickup: "Masu saye na iya zuwa su ɗauka a adireshina", deliv: "Zan iya kai kaya", fee: "Kuɗin kai kaya (₦)", payNote: "Masu saye suna amfani da waɗannan bayanai don biyan ka ta banki.",
     save: "Ajiye", saved: "An ajiye", storeName: "Sunan shago", about: "Game da shagonka", city: "Birni / Jiha", address: "Adireshin shago", phone: "Lambar waya / WhatsApp", openChk: "Shagona a buɗe yake (masu saye na ganin kayan)",
     errStore: "Rubuta sunan shago.", errTaken: "An riga an yi amfani da wannan suna. Zaɓi wani.", errBank: "Rubuta sunan banki, sunan asusu da lambar asusu.",
-    cats: { "Men's wear": "Kayan maza", "Textiles": "Yadudduka", "Women's wear": "Kayan mata", "Caps & accessories": "Huluna da ƙarin kaya" } as Record<string, string>,
+    cats: { "Men's wear": "Kayan maza", "Textiles": "Yadudduka", "Women's wear": "Kayan mata", "Readymate": "Kayan shirye", "Caps & accessories": "Huluna da ƙarin kaya" } as Record<string, string>,
   },
 };
 type Tab = "products" | "orders" | "chats" | "pay" | "profile";

@@ -18,12 +18,13 @@ import { AppLoader } from "./app-loader";
 
 import { addLine, changeLine, cleanInitials, dropLine, isMonogram, isTextile, itemLine, lineText, monoOf, setLineMono, unitPrice, yardsOf, type CartLine } from "./lines";
 
-const categories = ["All", "Men's wear", "Textiles", "Women's wear", "Caps & accessories", "Monogram"] as const;
+const categories = ["All", "Men's wear", "Textiles", "Women's wear", "Readymate", "Caps & accessories", "Monogram"] as const;
 
 const categoryCards = [
   { key: "Men's wear", icon: Shirt },
   { key: "Textiles", icon: Layers },
   { key: "Women's wear", icon: Sparkles },
+  { key: "Readymate", icon: Package },
   { key: "Caps & accessories", icon: Crown },
   { key: "Monogram", icon: Type },
 ] as const;

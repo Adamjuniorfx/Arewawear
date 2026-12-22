@@ -5,7 +5,7 @@ export type Monogram = { fee: number; ways: string[] };  // ways: "embroidery" |
 export type CartLine = { id: number; size: string; qty: number; mono?: string; way?: string };
 
 export const isTextile = (type?: string) => type === "Textiles";
-export const isClothing = (type?: string) => type === "Men's wear" || type === "Women's wear";
+export const isClothing = (type?: string) => type === "Men's wear" || type === "Women's wear" || type === "Readymate";
 // A Monogram item is the initials themselves, so its initials are always asked in the bag.
 export const isMonogram = (type?: string) => type === "Monogram";
 

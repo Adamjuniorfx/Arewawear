@@ -49,7 +49,7 @@ export type Settings = { whatsapp: string; announcementEn: string; announcementH
 
 export const ORDER_STATUSES: OrderStatus[] = ["new", "confirmed", "processing", "shipped", "delivered", "cancelled"];
 export const REQUEST_STATUSES: RequestStatus[] = ["new", "quoted", "in progress", "done", "cancelled"];
-export const TYPES = ["Men's wear", "Textiles", "Women's wear", "Caps & accessories", "Monogram"];
+export const TYPES = ["Men's wear", "Textiles", "Women's wear", "Readymate", "Caps & accessories", "Monogram"];
 
 export const defaultProducts: Product[] = [
   { id: 1, name: "Classic Senator Set", type: "Men's wear", price: 38000, location: "Kano", seller: "Musa Couture", image: px(32184660), tag: "Bestseller" },
