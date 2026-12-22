@@ -79,7 +79,8 @@ function LockScreen({ t }: { t: T }) {
   async function signIn(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr("");
     let ok = false; let why = "login";
-    try { const r = await signInWithEmail(ident, pass); ok = r.ok; if (!r.ok) why = r.err; } catch {}
+    // This form is only shown for "Forgot PIN" (or when no PIN is saved), so the sign-in sets a new PIN.
+    try { const r = await signInWithEmail(ident, pass, { newPin: true }); ok = r.ok; if (!r.ok) why = r.err; } catch {}
     setBusy(false);
     if (!ok) setErr(why === "confirm" ? t.auErrConfirm : t.auErrLogin);
   }
@@ -104,6 +105,7 @@ function LockScreen({ t }: { t: T }) {
             <label>{t.auPass}<input type="password" autoComplete="current-password" value={pass} onChange={e => { setPass(e.target.value); setErr(""); }} /></label>
             {err && <div className="au-err">{err}</div>}
             <button className="primary-btn" disabled={busy}>{t.auSignIn}</button>
+            {busy && <p className="au-note">{t.veBusy}</p>}
             {pinSaved() && <button type="button" className="outline-btn" disabled={busy} onClick={() => { setForgot(false); setErr(""); }}>{t.pinBackToPin}</button>}
           </form>
         )}

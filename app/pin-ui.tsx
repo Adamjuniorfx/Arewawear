@@ -34,37 +34,29 @@ export function PinPad({ onComplete, busy }: { key?: number; onComplete: (pin: s
   );
 }
 
-/** Set a PIN for this phone: type it, type it again, then save it. Used after the first sign-in and from the profile. */
+/** Set a PIN for this phone: type it once and save it. Used after the first sign-in, after "Forgot PIN", and from the profile. */
 export function PinSetup({ t, label, onDone, onSkip }: { t: T; label: string; onDone: () => void; onSkip?: () => void }) {
-  const [first, setFirst] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [pinKey, setPinKey] = useState(0);
-  const again = () => { setErr(""); setPinKey(k => k + 1); };
 
   async function save(pin: string) {
-    setBusy(true);
+    setBusy(true); setErr("");
     try {
       const snap = cloudSnapshot();
       if (!snap) throw new Error("no sign-in");
       await pinCreate(pin, { rt: snap.refresh_token, email: snap.email, label: label || snap.email });
       onDone();
-    } catch { setBusy(false); setErr(t.pinFail); again(); }
-  }
-  function typed(pin: string) {
-    if (!first) { setFirst(pin); again(); return; }
-    if (pin !== first) { setFirst(""); setErr(t.pinMismatch); again(); return; }
-    save(pin);
+    } catch { setBusy(false); setErr(t.pinFail); setPinKey(k => k + 1); }
   }
 
   return (
     <div className="pin-login">
-      <h2>{first ? t.pinConfirmTitle : t.pinCreateTitle}</h2>
-      <p className="au-note">{first ? t.pinConfirmSub : t.pinCreateSub}</p>
-      <PinPad key={pinKey} onComplete={typed} busy={busy} />
+      <h2>{t.pinCreateTitle}</h2>
+      <p className="au-note">{t.pinCreateSub}</p>
+      <PinPad key={pinKey} onComplete={save} busy={busy} />
       {busy && <p className="au-note">{t.veBusy}</p>}
       {err && <div className="au-err">{err}</div>}
-      {first && <button type="button" className="outline-btn" disabled={busy} onClick={() => { setFirst(""); again(); }}>{t.pinStartAgain}</button>}
       {onSkip && <button type="button" className="outline-btn" disabled={busy} onClick={onSkip}>{t.pinSetupSkip}</button>}
     </div>
   );

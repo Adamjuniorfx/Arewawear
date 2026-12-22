@@ -144,7 +144,7 @@ export function pinForget() {
   try { localStorage.removeItem(KEY); } catch {}
   changed();
 }
-/** Set (or replace) the PIN for the signed-in person. */
+/** Set (or replace) the PIN for the signed-in person. The app stays open after this: the PIN is not asked again until the app locks. */
 export async function pinCreate(pin: string, payload: PinPayload) {
   const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
   const raw = await derive(pin, salt);
@@ -152,6 +152,7 @@ export async function pinCreate(pin: string, payload: PinPayload) {
   writeVault({ v: 1, label: payload.label, email: payload.email, salt, iv: s.iv, ct: s.ct, fails: 0 });
   holdKey(raw, salt);
   setupDue = false;
+  pinSetLocked(false);
   changed();
 }
 /** Store the current sign-in again, using the key held in this run. False when no key is held. */

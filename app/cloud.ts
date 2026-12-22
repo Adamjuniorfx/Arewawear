@@ -10,7 +10,7 @@
  * Live updates use a short poll (every 4 seconds) rather than a websocket.
  */
 import { useEffect, useState } from "react";
-import { pinFollow, pinLockedNow } from "./pin";
+import { pinFollow, pinLockedNow, subscribePin } from "./pin";
 
 const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
@@ -219,22 +219,35 @@ const q = (v: string) => encodeURIComponent(v);
 const clean = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 const inList = (ids: string[]) => `in.(${ids.map(v => `"${v.replace(/"/g, '\\"')}"`).join(",")})`;
 
-/** Poll a query every few seconds. Calls cb at once and after every change. */
+/**
+ * Poll a query every few seconds. Calls cb at once and after every change. Nothing is read while the app is
+ * locked, and the read runs at once when the app unlocks, instead of waiting for the next tick.
+ */
 function poll<T>(load: () => Promise<T>, cb: (v: T) => void, label: string): Unsubscribe {
   if (!cloudEnabled) return () => {};
   let alive = true;
   let last = "";
+  let busyUntil = 0; // one read at a time, so slow answers do not pile up; a read that never answers is given up after 15 s
   const run = async () => {
-    if (pinLockedNow()) return; // no reads while the app is locked
+    if (pinLockedNow() || Date.now() < busyUntil) return;
+    busyUntil = Date.now() + 15_000;
     try {
       const v = await load();
       const s = JSON.stringify(v);
       if (alive && s !== last) { last = s; cb(v); }
     } catch (e) { console.warn("watch " + label, e); }
+    finally { busyUntil = 0; }
   };
+  let wasLocked = pinLockedNow();
+  const onPin = () => {
+    const now = pinLockedNow();
+    if (wasLocked && !now) run();
+    wasLocked = now;
+  };
+  const unsubPin = subscribePin(onPin);
   run();
   const t = setInterval(run, POLL_MS);
-  return () => { alive = false; clearInterval(t); };
+  return () => { alive = false; clearInterval(t); unsubPin(); };
 }
 
 /* ---------- reading ---------- */

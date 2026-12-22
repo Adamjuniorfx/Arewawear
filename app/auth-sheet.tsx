@@ -3,8 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { X, ShoppingBag, Store, Scissors, ArrowRight, Phone } from "lucide-react";
 import { dict } from "./i18n";
-import { COUNTRIES, NG_STATES, ROLES, type Account, type AuthErr, type PinLogin, type Role, useAuthUser } from "./auth";
-import { PinCard, PinPad } from "./pin-ui";
+import { COUNTRIES, NG_STATES, ROLES, type Account, type AuthErr, type Role, useAuthUser } from "./auth";
+import { PinCard } from "./pin-ui";
 import { VerifyPanel } from "./verify";
 import { cloudEnabled } from "./cloud";
 import type { Settings } from "./store";
@@ -37,8 +37,6 @@ export function AuthSheet({ t, auth, mode: start, presetRole, settings, supportP
   const [welcome, setWelcome] = useState<Account | null>(null);
   const [ident, setIdent] = useState("");
   const [pass, setPass] = useState("");
-  const [usePass, setUsePass] = useState(false); // on the Android app: show email and password instead of the PIN pad
-  const [pinPad, setPinPad] = useState(0);       // changing this clears the PIN pad
   const [f, setF] = useState({ role: (presetRole ?? "") as Role | "", email: "", phone: "", username: "", dob: "", address: "", country: "Nigeria", state: "", city: "", password: "" });
   const [openSec, setOpenSec] = useState("account"); // which profile section is open
   const set = (p: Partial<typeof f>) => { setF(x => ({ ...x, ...p })); setErr(""); };
@@ -52,17 +50,6 @@ export function AuthSheet({ t, auth, mode: start, presetRole, settings, supportP
     const r = await auth.login(ident, pass); setBusy(false);
     if (!r.ok) { setErr(msg[r.err]); return; }
     if (r.account.role !== "buyer") onOpenShop(r.account.role); else onClose();
-  }
-  async function doPin(pin: string) {
-    setBusy(true); setErr("");
-    let r: PinLogin;
-    try { r = await auth.unlockPin(pin); } catch { r = { ok: false, err: "pinoffline" }; }
-    setBusy(false);
-    if (r.ok) { if (r.account.role !== "buyer") onOpenShop(r.account.role); else onClose(); return; }
-    if (r.err === "pinwrong") { setErr(t.pinWrong.replace("{n}", String(r.left ?? 0))); setPinPad(k => k + 1); return; }
-    if (r.err === "pinoffline") { setErr(t.pinOffline); setPinPad(k => k + 1); return; } // keep the saved PIN; try again when online
-    setErr(r.err === "pinlocked" ? t.pinLocked : t.pinExpired);
-    setUsePass(true);
   }
   async function doSignup(e: React.FormEvent) {
     e.preventDefault(); if (!f.role) { setErr(msg.role); return; }
@@ -134,15 +121,6 @@ export function AuthSheet({ t, auth, mode: start, presetRole, settings, supportP
                 {t.pfFaqItems.map(([q, a]) => <div className="pf-faq" key={q}><strong>{q}</strong><p>{a}</p></div>)}
               </Sec>
             </div>
-          ) : mode === "signin" && auth.pinName && !usePass ? (
-            <div className="wz-pane pin-login">
-              <h2>{t.pinTitle}</h2>
-              <p className="au-note">{t.pinSub.replace("{name}", auth.pinName)}</p>
-              <PinPad key={pinPad} onComplete={doPin} busy={busy} />
-              {busy && <p className="au-note">{t.veBusy}</p>}
-              {err && <div className="au-err">{err}</div>}
-              <button type="button" className="outline-btn" disabled={busy} onClick={() => { setUsePass(true); setErr(""); }}>{t.pinForgot}</button>
-            </div>
           ) : mode === "signin" ? (
             <form className="wz-pane" onSubmit={doLogin}>
               <h2>{t.auWelcome}</h2>
@@ -150,6 +128,7 @@ export function AuthSheet({ t, auth, mode: start, presetRole, settings, supportP
               <label>{t.auPass}<input type="password" autoComplete="current-password" value={pass} onChange={e => { setPass(e.target.value); setErr(""); }} /></label>
               {err && <div className="au-err">{err}</div>}
               <button className="primary-btn" disabled={busy}>{t.auSignIn}</button>
+              {busy && <p className="au-note">{t.veBusy}</p>}
               <p className="au-switch">{t.auNone} <button type="button" onClick={() => { setMode("signup"); setErr(""); }}>{t.auCreate}</button></p>
             </form>
           ) : step === 0 ? (

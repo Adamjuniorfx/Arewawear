@@ -67,11 +67,15 @@ export function validate(d: SignUp): AuthErr | null {
   return null;
 }
 
+/** A sign-in that still has to be checked with the PIN saved on this phone (the first PIN created). */
+let pinCheck: { account: Account } | null = null;
+
 /**
- * Sign in with email or phone and password (cloud). The PIN saved on this phone is kept when it is
- * this person's; another person's PIN is removed, and the app offers a new one.
+ * Sign in with email or phone and password (cloud). On the Android app:
+ * - a PIN saved on this phone for this person is asked for before the app opens, and kept;
+ * - with `newPin` (after "Forgot PIN"), or when the saved PIN is someone else's, the old PIN is removed and a new one is offered.
  */
-export async function signInWithEmail(ident: string, password: string): Promise<{ ok: true; account: Account } | { ok: false; err: AuthErr }> {
+export async function signInWithEmail(ident: string, password: string, opts: { newPin?: boolean } = {}): Promise<{ ok: true; account: Account } | { ok: false; err: AuthErr }> {
   const q = ident.trim().toLowerCase(); const qp = normPhone(ident);
   let email: string | null = null;
   try { email = await cloudRpc<string | null>("login_email", { p_ident: q, p_phone: qp.length >= 8 ? qp : "" }); } catch {}
@@ -81,19 +85,36 @@ export async function signInWithEmail(ident: string, password: string): Promise<
   const mine = await cloudFetchDoc("accounts", uid);
   if (!mine) { await cloudSignOut(); return { ok: false, err: "login" }; }
   const account: Account = { ...(mine as Account), id: uid };
-  if (!pinBelongsTo(email)) {
+  pinCheck = null;
+  if (opts.newPin || !pinBelongsTo(email)) {
     pinForget();
     if (pinAvailable() && !cloudIsAdmin()) pinSetupRequest(true, account.username);
+    pinSetLocked(false);
+  } else if (pinAvailable() && !cloudIsAdmin()) {
+    // Signed in again on this phone: the PIN saved here is asked for before the app opens.
+    pinCheck = { account };
+    pinSetLocked(true);
+  } else {
+    pinSetLocked(false);
   }
-  pinSetLocked(false);
   return { ok: true, account };
 }
 
-/** Sign back in with the PIN saved on this phone (Android app only). The app stays locked until this works. */
+/** Unlock the app with the PIN saved on this phone (Android app only). The app stays locked until this works. */
 export async function cloudUnlockPin(pin: string): Promise<PinLogin> {
   const r = await pinUnlock(pin);
   if (r.status === "wrong") return { ok: false, err: "pinwrong", left: r.left };
-  if (r.status !== "ok") { await cloudSignOut(); return { ok: false, err: r.status === "locked" ? "pinlocked" : "pinnone" }; }
+  if (r.status !== "ok") { pinCheck = null; await cloudSignOut(); return { ok: false, err: r.status === "locked" ? "pinlocked" : "pinnone" }; }
+  if (pinCheck) {
+    // Signed in again with email and password just now: that sign-in is the live one. Keep it, saved under this same PIN.
+    const { account } = pinCheck; pinCheck = null;
+    const snap = cloudSnapshot();
+    if (!snap) return { ok: false, err: "pinexpired" };
+    await pinResave({ rt: snap.refresh_token, email: snap.email, label: r.payload.label });
+    pinSetLocked(false);
+    return { ok: true, account };
+  }
+  // Revisit (app reopened, or back from the background): the saved sign-in is restored with the PIN.
   // A network failure keeps the saved PIN; only a refused token removes it.
   const back = await cloudRestore(r.payload.rt);
   if (back === "offline") return { ok: false, err: "pinoffline" };
