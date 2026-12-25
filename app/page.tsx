@@ -8,7 +8,7 @@ import {
   SlidersHorizontal, Heart, CheckCircle2, Sparkles, Shirt, Crown, Truck, Plus, Minus, Trash2, MessageCircle, User, Store, Layers, Phone, Package, Type, Mail,
 } from "lucide-react";
 import { dict, type Lang } from "./i18n";
-import { px, useStore, normTailor, tailorQueue, tailorRating, commissionRate, commissionOn, JOB_STATUSES, SUPPORT_NAME, SUPPORT_EMAIL, type JobStatus, type Order, type Product, type Tailor, type TrackStep } from "./store";
+import { px, payOf, useStore, normTailor, tailorQueue, tailorRating, commissionRate, commissionOn, JOB_STATUSES, SUPPORT_NAME, SUPPORT_EMAIL, type JobStatus, type Order, type Product, type Tailor, type TrackStep } from "./store";
 import { TailorPage, ChatSheet, SewWizard } from "./tailor-page";
 import { useAuthUser, fullAddress, type Role } from "./auth";
 import { AuthSheet, type AuthMode } from "./auth-sheet";
@@ -633,7 +633,7 @@ export default function Home() {
       {/* TAILOR PAGE, CHAT, SEWING ORDER */}
       {viewTailor && !sewTailor && <TailorPage t={t} account={account} tailor={viewTailor} store={store} onClose={() => setViewTailor(null)} onChat={() => setChatTailor(viewTailor)} onSew={() => setSewTailor(viewTailor)} />}
       {sewTailor && <SewWizard t={t} account={account} tailor={sewTailor} store={store} onBack={() => setSewTailor(null)} onClose={() => { setSewTailor(null); setViewTailor(null); }} onChat={() => setChatTailor(sewTailor)} />}
-      {authOpen && <AuthSheet t={t} auth={auth} mode={authOpen.mode} presetRole={authOpen.role} settings={settings} supportPhone={supportPhone} onClose={() => setAuthOpen(null)} onOpenShop={r => { setAuthOpen(null); go(r === "seller" ? "/seller/" : "/tailor/"); }} />}
+      {authOpen && <AuthSheet t={t} auth={auth} mode={authOpen.mode} presetRole={authOpen.role} settings={settings} supportPhone={supportPhone} payDetails={auth.account ? payOf(auth.account, store.stores, store.tailors) : null} onSavePay={async pay => { const me = auth.account; if (!me) return "signin"; return me.role === "buyer" ? auth.savePay(me, pay) : store.savePayFor(me, pay); }} onClose={() => setAuthOpen(null)} onOpenShop={r => { setAuthOpen(null); go(r === "seller" ? "/seller/" : "/tailor/"); }} />}
       {chatTailor && <ChatSheet t={t} account={account} tailor={chatTailor} store={store} onClose={() => setChatTailor(null)} />}
       {supportOpen && (
         <div className="modal-backdrop" onClick={() => setSupportOpen(false)}>

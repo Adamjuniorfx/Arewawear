@@ -7,6 +7,9 @@ export const dict = {
     shop: "SHOP",
     customTailoring: "Custom tailoring",
     pfAccount: "ACCOUNT", pfSecurity: "SECURITY", pfPayment: "PAYMENT METHOD", pfVerify: "VERIFICATION", pfSupport: "SUPPORT", pfNotify: "NOTIFICATION", pfPrivacy: "PRIVACY POLICY", pfFaq: "AREWAWEAR FAQ",
+    pfYourPay: "YOUR PAYMENT ACCOUNT", pfPayNone: "No payment account added yet.", pfPayAdd: "Add", pfPayEdit: "Edit", pfPaySave: "Save", pfPaySaving: "Saving…", pfPayCancel: "Cancel",
+    pfPaySaved: "Saved.", pfPayFail: "Could not save. Check your connection and try again.", pfPayPartial: "Fill in the bank, account name and account number, or leave all three empty.",
+    pfPayNoShop: "Set up your shop first, then add a payment account.", pfShopAcc: "ArewaWear account (where orders are paid)",
     pfPayIntro: "You can pay an order by bank transfer, or in cash.", pfNotifyText: "Updates on your orders appear in My orders. Updates on your sewing appear in My sewn cloth.",
     pfPrivacyText: "We keep your account details, your orders, your messages with sellers and tailors, and any ID photo you send for verification. We use them to run your orders and sewing, to check accounts, and to help you when you call support. To ask about your details, call support.",
     pfFaqItems: [
@@ -160,6 +163,9 @@ export const dict = {
     shop: "KASUWA",
     customTailoring: "Dinki na musamman",
     pfAccount: "ASUSU", pfSecurity: "TSARO", pfPayment: "HANYAR BIYA", pfVerify: "TABBATARWA", pfSupport: "TALLAFI", pfNotify: "SANARWA", pfPrivacy: "MANUFOFIN SIRRI", pfFaq: "TAMBAYOYI NA AREWAWEAR",
+    pfYourPay: "ASUSUN BIYANKA NA KA", pfPayNone: "Ba a ƙara asusun biyan kuɗi ba tukuna.", pfPayAdd: "Ƙara", pfPayEdit: "Gyara", pfPaySave: "Ajiye", pfPaySaving: "Ana ajiyewa…", pfPayCancel: "Soke",
+    pfPaySaved: "An ajiye.", pfPayFail: "Ba a iya ajiyewa ba. Duba haɗin intanet ɗinka, sannan ka sake gwadawa.", pfPayPartial: "Cika banki, sunan asusu da lambar asusu, ko ka bar su duka babu komai.",
+    pfPayNoShop: "Ka fara saita shagonka, sannan ka ƙara asusun biyan kuɗi.", pfShopAcc: "Asusun ArewaWear (inda ake biyan oda)",
     pfPayIntro: "Za ka iya biyan oda ta banki, ko da kuɗi a hannu.", pfNotifyText: "Sabuntawa game da odojinka na bayyana a Odoji na. Sabuntawa game da dinkinka na bayyana a Dinkin da aka yi.",
     pfPrivacyText: "Muna ajiye bayanan asusunka, odojinka, saƙonninka da masu sayarwa da telolin, da duk hoton ID da ka aika don tabbatarwa. Muna amfani da su don gudanar da odoji da dinki, don duba asusu, da kuma taimaka maka idan ka kira tallafi. Don tambaya game da bayananka, kira tallafi.",
     pfFaqItems: [

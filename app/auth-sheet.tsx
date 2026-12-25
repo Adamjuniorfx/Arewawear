@@ -3,9 +3,10 @@
 import { useState, type ReactNode } from "react";
 import { X, ShoppingBag, Store, Scissors, ArrowRight, Phone } from "lucide-react";
 import { dict } from "./i18n";
-import { COUNTRIES, NG_STATES, ROLES, type Account, type AuthErr, type Role, useAuthUser } from "./auth";
+import { COUNTRIES, NG_STATES, ROLES, type Account, type AuthErr, type PayDetails, type Role, useAuthUser } from "./auth";
 import { PinCard } from "./pin-ui";
 import { VerifyPanel } from "./verify";
+import { PayAccountCard, type PayLabels } from "./pay-account";
 import { cloudEnabled } from "./cloud";
 import type { Settings } from "./store";
 
@@ -29,7 +30,7 @@ function Sec({ id, title, open, setOpen, children }: { id: string; title: string
   );
 }
 
-export function AuthSheet({ t, auth, mode: start, presetRole, settings, supportPhone, onClose, onOpenShop }: { t: T; auth: Auth; mode: AuthMode; presetRole?: Role; settings: Settings; supportPhone: string; onClose: () => void; onOpenShop: (role: Role) => void }) {
+export function AuthSheet({ t, auth, mode: start, presetRole, settings, supportPhone, payDetails, onSavePay, onClose, onOpenShop }: { t: T; auth: Auth; mode: AuthMode; presetRole?: Role; settings: Settings; supportPhone: string; payDetails: PayDetails | null; onSavePay: (pay: PayDetails) => Promise<string | null>; onClose: () => void; onOpenShop: (role: Role) => void }) {
   const [mode, setMode] = useState<AuthMode>(auth.account ? "profile" : start === "profile" ? "signin" : start);
   const [step, setStep] = useState(presetRole ? 1 : 0);
   const [err, setErr] = useState("");
@@ -44,6 +45,7 @@ export function AuthSheet({ t, auth, mode: start, presetRole, settings, supportP
   const roleName = (r: Role) => ({ buyer: t.auBuyer, seller: t.auSeller, tailor: t.auTailor })[r];
   const roleDesc = (r: Role) => ({ buyer: t.auBuyerD, seller: t.auSellerD, tailor: t.auTailorD })[r];
   const today = new Date().toISOString().slice(0, 10);
+  const payLabels: PayLabels = { title: t.pfYourPay, none: t.pfPayNone, add: t.pfPayAdd, edit: t.pfPayEdit, save: t.pfPaySave, saving: t.pfPaySaving, cancel: t.pfPayCancel, saved: t.pfPaySaved, fail: t.pfPayFail, partial: t.pfPayPartial, noShop: t.pfPayNoShop, bank: t.coBank, accName: t.coAccName, accNo: t.coAccNo };
 
   async function doLogin(e: React.FormEvent) {
     e.preventDefault(); setBusy(true);
@@ -94,7 +96,9 @@ export function AuthSheet({ t, auth, mode: start, presetRole, settings, supportP
                 <PinCard t={t} label={auth.account.username} />
               </Sec>
               <Sec id="payment" title={t.pfPayment} open={openSec} setOpen={setOpenSec}>
+                <PayAccountCard current={payDetails} onSave={onSavePay} L={payLabels} />
                 <p className="au-note">{t.pfPayIntro}</p>
+                <p className="au-note">{t.pfShopAcc}</p>
                 {settings.bankName && settings.accountNumber ? (
                   <div className="wz-bank">
                     <div><small>{t.coBank}</small><strong>{settings.bankName}</strong></div>

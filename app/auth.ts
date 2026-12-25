@@ -7,13 +7,16 @@
  * rest of the app the same. Passwords are never stored as plain text.
  */
 import { useCallback, useEffect, useState } from "react";
-import { cloudEnabled, useAuth as useCloudAuth, cloudSignUp, cloudSignIn, cloudSignOut, cloudRpc, cloudSet, cloudDelete, cloudFetchDoc, cloudSnapshot, cloudRestore, cloudIsAdmin, myUid, watchCollection, watchDoc, type Row } from "./cloud";
+import { cloudEnabled, useAuth as useCloudAuth, cloudSignUp, cloudSignIn, cloudSignOut, cloudRpc, cloudSet, cloudSave, cloudDelete, cloudFetchDoc, cloudSnapshot, cloudRestore, cloudIsAdmin, myUid, watchCollection, watchDoc, type Row } from "./cloud";
 import { pinAvailable, pinBelongsTo, pinName, pinSaved, pinUnlock, pinResave, pinForget, pinSetLocked, pinSetupRequest, requestPinSignOut } from "./pin";
 
 export type Role = "buyer" | "seller" | "tailor";
+/** A payment account: the bank, the name on the account, and the account number. */
+export type PayDetails = { bankName: string; accountName: string; accountNumber: string };
 export type Account = {
   id: string; role: Role; email: string; phone: string; username: string;
   dob: string; address: string; country: string; state?: string; city?: string; passHash: string; date: string;
+  pay?: PayDetails; // buyers keep theirs here; sellers and tailors keep theirs on their shop record
 };
 export type SignUp = Omit<Account, "id" | "passHash" | "date"> & { password: string };
 export type AuthErr = "role" | "email" | "phone" | "user" | "dob" | "addr" | "country" | "state" | "city" | "pass" | "taken" | "login" | "confirm";
@@ -174,8 +177,14 @@ function useCloudAccounts() {
     else cloudSignOut();
   };
   const remove = (id: string) => { cloudDelete("accounts", id); };
+  /** Save a buyer's own payment account (an admin saves anyone's). Returns null when saved, or "fail". */
+  async function savePay(acc: Account, pay: PayDetails): Promise<string | null> {
+    if (!acc.id) return "fail";
+    try { await cloudSave("accounts", acc.id, { ...acc, pay }, acc.id); return null; }
+    catch (e) { console.warn("payment account", e); return "fail"; }
+  }
 
-  return { ready: c.ready, account: profile, accounts, register, login: signInWithEmail, logout, remove, pinName: pinName(), unlockPin: cloudUnlockPin };
+  return { ready: c.ready, account: profile, accounts, register, login: signInWithEmail, logout, remove, savePay, pinName: pinName(), unlockPin: cloudUnlockPin };
 }
 
 export function useAuthUser() {
@@ -223,6 +232,15 @@ function useLocalAccounts() {
   const logout = () => setSession("");
   const remove = (id: string) => { writeJSON(AK, readJSON<Account[]>(AK, []).filter(a => a.id !== id)); if (id === sid) setSession(""); else ping(); };
 
+  /** Save a buyer's own payment account (an admin saves anyone's). Returns null when saved, or "fail". */
+  async function savePay(acc: Account, pay: PayDetails): Promise<string | null> {
+    const all = readJSON<Account[]>(AK, []);
+    if (!acc.id || !all.some(a => a.id === acc.id)) return "fail";
+    writeJSON(AK, all.map(a => (a.id === acc.id ? { ...a, pay } : a)));
+    ping();
+    return null;
+  }
+
   // No PIN on a device-only account list.
-  return { ready, account, accounts, register, login, logout, remove, pinName: null as string | null, unlockPin: async (): Promise<PinLogin> => ({ ok: false, err: "pinnone" }) };
+  return { ready, account, accounts, register, login, logout, remove, savePay, pinName: null as string | null, unlockPin: async (): Promise<PinLogin> => ({ ok: false, err: "pinnone" }) };
 }

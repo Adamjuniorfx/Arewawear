@@ -665,6 +665,15 @@ button, a { touch-action: manipulation; }
 .wz-sum.big strong { font-size: 22px; color: var(--g700); font-family: var(--font-display); }
 .wz-bank { background: #fffbea; border: 1px solid #f1e4a6; border-radius: 16px; padding: 14px 16px; display: grid; gap: 8px; font-size: 14px; }
 .wz-bank p { margin: 0; color: #6b5d1a; } .wz-bank small { display: block; font-size: 11px; color: #8a7a2a; } .wz-bank em { color: #8a5a00; font-style: normal; }
+.pay-card { display: grid; gap: 12px; }
+.pay-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pay-link { background: none; border: 0; padding: 4px 2px; color: #2f7a0f; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.pay-form { display: grid; gap: 12px; }
+.pay-form label { display: grid; gap: 7px; font-size: 12px; font-weight: 700; color: #3f5245; }
+.pay-form input { width: 100%; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; font: inherit; font-size: 14px; outline: none; }
+.pay-form input:focus { border-color: var(--g500); box-shadow: 0 0 0 3px rgba(90,160,18,.15); }
+.pay-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pay-note { margin: 0; font-size: 13px; color: #5d6f63; }
 .wz-review { margin: 0; display: grid; gap: 2px; } .wz-review > div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
 .wz-review dt { color: var(--muted); } .wz-review dd { margin: 0; text-align: right; font-weight: 600; } .wz-review .tot dd { font-size: 20px; color: var(--g700); font-family: var(--font-display); }
 .wz-nav { margin-top: 22px; } .wz-err { margin-top: 14px; text-align: center; }

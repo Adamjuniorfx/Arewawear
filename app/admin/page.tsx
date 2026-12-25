@@ -2,10 +2,11 @@
 
 import { adminLogin, adminLogout, cloudDelete, cloudFetchDoc, cloudSave, watchCollectionRows, watchRpc } from "../cloud";
 import { useAuthUser } from "../auth";
+import { PayAccountCard, type PayLabels } from "../pay-account";
 import { useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import {
-  useStore, defaultSettings, TYPES, ORDER_STATUSES, REQUEST_STATUSES, JOB_STATUSES, GARMENTS, normTailor, tailorQueue, commissionRate, commissionOn,
+  useStore, defaultSettings, TYPES, ORDER_STATUSES, REQUEST_STATUSES, JOB_STATUSES, GARMENTS, normTailor, tailorQueue, commissionRate, commissionOn, payOf,
   type Product, type Tailor, type Order, type CustomRequest, type Settings, type SewJob,
 } from "../store";
 import { lineText, WORDS_EN } from "../lines";
@@ -28,6 +29,14 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 const money = (n: number) => "₦" + n.toLocaleString("en-NG");
 const fmtDate = (s: string) => new Date(s).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
 const phoneDigits = (p: string) => { const d = p.replace(/\D/g, ""); return d.startsWith("0") ? "234" + d.slice(1) : d; };
+/** Labels for the payment account cards on the Users tab. */
+const ADMIN_PAY: PayLabels = {
+  title: "Payment account", none: "No payment account added yet.", add: "Add", edit: "Edit", save: "Save", saving: "Saving…", cancel: "Cancel",
+  saved: "Saved.", fail: "Could not save. Check the connection and try again.",
+  partial: "Fill in the bank, account name and account number, or leave all three empty.",
+  noShop: "This person has no shop yet, so there is no shop record to save the account on.",
+  bank: "Bank", accName: "Account name", accNo: "Account number",
+};
 
 // resize an uploaded photo so it fits in browser storage
 function fileToDataUrl(file: File, max = 900): Promise<string> {
@@ -438,6 +447,7 @@ export default function Admin() {
                   <div className="ad-order-h"><div><strong>{a.username}</strong><small>{a.role} · joined {fmtDate(a.date)}</small></div><strong>{[a.state, a.country].filter(Boolean).join(", ")}</strong></div>
                   <p style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.7 }}>{a.email}<br />{a.phone}<br />Born {a.dob}<br />{a.address}{a.city ? `, ${a.city}` : ""}</p>
                   {verifyRow(a.id)}
+                  <PayAccountCard current={payOf(a, store.stores, store.tailors)} onSave={pay => (a.role === "buyer" ? users.savePay(a, pay) : store.savePayFor(a, pay))} L={ADMIN_PAY} />
                   <div className="ad-order-f">
                     <a className="ad-btn" href={`tel:+${a.phone.replace(/\D/g, "")}`}>Call</a>
                     <button className="ad-btn" onClick={() => toggleBadge(a.id, !badgeMap[a.id])}>{badgeMap[a.id] ? "Remove badge" : "Approve badge"}</button>

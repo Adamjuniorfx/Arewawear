@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { cloudEnabled, useAuth, myUid, watchCollection, watchDoc, cloudSet, cloudSync, cloudRpc, cloudFetchDoc, cloudSave } from "./cloud";
+import type { PayDetails } from "./auth";
 
 export const px = (id: number, w = 900) => `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=${w}`;
 
@@ -94,6 +95,18 @@ export const tailorPay = (t: Tailor, s: Settings): TailorPay => {
     bankName: own ? t.pay!.bankName : s.bankName, accountName: own ? t.pay!.accountName : s.accountName, accountNumber: own ? t.pay!.accountNumber : s.accountNumber,
     cashOk: t.pay ? t.pay.cashOk : true, depositPct: Math.min(100, Math.max(10, t.pay?.depositPct ?? 50)),
   };
+};
+/** The payment account a person has on file: a seller's or tailor's shop record, or a buyer's own. */
+export const payOf = (acc: { id: string; role: string; pay?: PayDetails }, stores: SellerStore[], tailors: Tailor[]): PayDetails | null => {
+  if (acc.role === "seller") {
+    const s = stores.find(x => x.ownerId === acc.id);
+    return s ? { bankName: s.bankName, accountName: s.accountName, accountNumber: s.accountNumber } : null;
+  }
+  if (acc.role === "tailor") {
+    const t = tailors.find(x => x.ownerId === acc.id);
+    return t?.pay ? { bankName: t.pay.bankName, accountName: t.pay.accountName, accountNumber: t.pay.accountNumber } : null;
+  }
+  return acc.pay ?? null;
 };
 export const tailorQueue = (t: Tailor, jobs: SewJob[]) =>
   t.queueBase + jobs.filter(j => j.tailor === t.name && ["new", "cloth received", "cutting", "sewing"].includes(j.status)).length;
@@ -335,6 +348,32 @@ export function useStore() {
     await cloudSave("tailors", id, { ...row, ...cap });
     setT(v => v.map(t => (t.ownerId === ownerId ? { ...t, ...cap } : t)));
   };
+  /** Save a seller's or tailor's payment account on their shop record. Returns null when saved, "noshop" without a shop, or "fail". */
+  const savePayFor = async (acc: { id: string; role: string }, pay: PayDetails): Promise<string | null> => {
+    const fields = { bankName: pay.bankName, accountName: pay.accountName, accountNumber: pay.accountNumber };
+    if (!acc.id) return "fail";
+    if (acc.role === "seller") {
+      const list = cloud ? stores : read<SellerStore[]>(KEYS.stores, []);
+      const s = list.find(x => x.ownerId === acc.id);
+      if (!s) return "noshop";
+      const row: SellerStore = { ...s, ...fields };
+      if (!cloud) { saveStores(list.map(x => (x.ownerId === acc.id ? row : x))); return null; }
+      try { await cloudSave("stores", slug(s.name), row, acc.id); } catch (e) { console.warn("payment account", e); return "fail"; }
+      setSt(v => v.map(x => (x.ownerId === acc.id ? row : x)));
+      return null;
+    }
+    if (acc.role === "tailor") {
+      const list = cloud ? tailors : read<Tailor[]>(KEYS.tailors, defaultTailors).map(normTailor);
+      const t = list.find(x => x.ownerId === acc.id);
+      if (!t) return "noshop";
+      const row: Tailor = { ...t, pay: { cashOk: true, depositPct: 50, ...t.pay, ...fields } };
+      if (!cloud) { saveTailors(list.map(x => (x.ownerId === acc.id ? row : x))); return null; }
+      try { await cloudSave("tailors", slug(t.name), row, acc.id); } catch (e) { console.warn("payment account", e); return "fail"; }
+      setT(v => v.map(x => (x.ownerId === acc.id ? row : x)));
+      return null;
+    }
+    return "fail";
+  };
   const exportAll = () => JSON.stringify({ products: pView, tailors: tView, orders, requests, settings: stripPin(settings), reviews: rView, messages, jobs, posts, stores }, null, 2);
   const importAll = (json: string) => {
     const d = JSON.parse(json);
@@ -365,7 +404,7 @@ export function useStore() {
   };
 
   return {
-    products: pView, tailors: tView, orders, requests, settings, reviews: rView, messages, jobs, posts, savePosts, stores, saveStores, ensureStore, saveStoreProfile, ensureTailor, saveTailorProfile, saveShopCapacity,
+    products: pView, tailors: tView, orders, requests, settings, reviews: rView, messages, jobs, posts, savePosts, stores, saveStores, ensureStore, saveStoreProfile, ensureTailor, saveTailorProfile, saveShopCapacity, savePayFor,
     saveReviews, saveMessages, saveJobs, addReview, addMessage, addJob, saveProducts, saveTailors, saveOrders, saveRequests, saveSettings, addOrder, markOrderPaid, addRequest,
     exportAll, importAll, resetAll,
     shopsReady,
