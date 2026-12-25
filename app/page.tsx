@@ -595,34 +595,36 @@ export default function Home() {
         <div className="modal-backdrop" onClick={() => setViewing(null)}>
           <div className="request-modal product-modal" onClick={e => e.stopPropagation()}>
             <button type="button" className="modal-close" onClick={() => setViewing(null)} aria-label="Close"><X /></button>
-            <div className="pm-image"><img src={viewing.image} alt={viewing.name} /><span className="product-tag">{t.tags[viewing.tag as keyof typeof t.tags] ?? viewing.tag}</span></div>
-            <div className="pm-info">
-              <div className="product-meta"><span>{t.cats[viewing.type as keyof typeof t.cats]}</span><span><MapPin size={12} /> {viewing.location}</span></div>
-              <h2>{viewing.name}</h2>
-              <div className="seller-line">{t.by} {viewing.seller}</div>
-              <div className="pm-price">{money(viewing.price)}{vTex ? ` ${t.perYard}` : ""}</div>
-              <p className="pm-desc">{viewing.desc || t.itemDesc.replace("{seller}", viewing.seller).replace("{location}", viewing.location)}</p>
-              {vTex ? <>
-                <div className="pm-label">{t.yardsQ}</div>
-                <div className="qty">
-                  <button onClick={() => setYards(String(Math.max(1, yn - 1)))} aria-label="-"><Minus size={14} /></button>
-                  <input inputMode="numeric" value={yards} onChange={e => setYards(e.target.value.replace(/\D/g, "").slice(0, 3))} aria-label={t.yardsQ} />
-                  <button onClick={() => setYards(String(yn + 1))} aria-label="+"><Plus size={14} /></button>
-                </div>
-                {yn > 0 && <div className="seller-line">{yn} {yn === 1 ? t.yard : t.yards} = {money(viewing.price * yn)}</div>}
-              </> : isMonogram(viewing.type) ? <p className="seller-line">{t.monoHint}</p> : <>
-                <div className="pm-label">{t.chooseSize}</div>
-                <div className="size-row">{(viewing.sizes ?? t.sizes).map(s => <button key={s} className={size === s ? "size on" : "size"} onClick={() => setSize(s)}>{s}</button>)}</div>
-              </>}
-              {viewing.soldOut
-                ? <button className="primary-btn full" disabled style={{ opacity: .5 }}>{t.tpSoldOut}</button>
-                : <>
-                  <button className="primary-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vNoSize ? "" : size, true, vTex ? yn : 1)}>{t.buyNow} <ShoppingBag size={16} /></button>
-                  <button className="outline-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vNoSize ? "" : size, false, vTex ? yn : 1)}>{t.addBag}</button>
+            <div className="pm-scroll">
+              <div className="pm-image"><img src={viewing.image} alt={viewing.name} /><span className="product-tag">{t.tags[viewing.tag as keyof typeof t.tags] ?? viewing.tag}</span></div>
+              <div className="pm-info">
+                <div className="product-meta"><span>{t.cats[viewing.type as keyof typeof t.cats]}</span><span><MapPin size={12} /> {viewing.location}</span></div>
+                <h2>{viewing.name}</h2>
+                <div className="seller-line">{t.by} {viewing.seller}</div>
+                <div className="pm-price">{money(viewing.price)}{vTex ? ` ${t.perYard}` : ""}</div>
+                <p className="pm-desc">{viewing.desc || t.itemDesc.replace("{seller}", viewing.seller).replace("{location}", viewing.location)}</p>
+                {vTex ? <>
+                  <div className="pm-label">{t.yardsQ}</div>
+                  <div className="qty">
+                    <button onClick={() => setYards(String(Math.max(1, yn - 1)))} aria-label="-"><Minus size={14} /></button>
+                    <input inputMode="numeric" value={yards} onChange={e => setYards(e.target.value.replace(/\D/g, "").slice(0, 3))} aria-label={t.yardsQ} />
+                    <button onClick={() => setYards(String(yn + 1))} aria-label="+"><Plus size={14} /></button>
+                  </div>
+                  {yn > 0 && <div className="seller-line">{yn} {yn === 1 ? t.yard : t.yards} = {money(viewing.price * yn)}</div>}
+                </> : isMonogram(viewing.type) ? <p className="seller-line">{t.monoHint}</p> : <>
+                  <div className="pm-label">{t.chooseSize}</div>
+                  <div className="size-row">{(viewing.sizes ?? t.sizes).map(s => <button key={s} className={size === s ? "size on" : "size"} onClick={() => setSize(s)}>{s}</button>)}</div>
                 </>}
-              {viewing.ownerId && <button className="outline-btn full" onClick={() => { const v = viewing; setViewing(null); setChatTailor(normTailor({ name: v.seller, city: v.location, phone: store.stores.find(x => x.name === v.seller)?.phone ?? "", initials: v.seller.slice(0, 2).toUpperCase() })); }}><MessageCircle size={17} /> {t.pmChatSeller}</button>}
-              {sellerPhone(viewing) && <a className="outline-btn full" href={`tel:+${sellerPhone(viewing)}`}><Phone size={17} /> {t.callSeller}</a>}
-              <button className={saved.includes(viewing.id) ? "text-btn center saved-txt" : "text-btn center"} onClick={() => toggleSave(viewing.id)}><Heart size={15} fill={saved.includes(viewing.id) ? "currentColor" : "none"} /> {t.savedChip}</button>
+                {viewing.soldOut
+                  ? <button className="primary-btn full" disabled style={{ opacity: .5 }}>{t.tpSoldOut}</button>
+                  : <>
+                    <button className="primary-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vNoSize ? "" : size, true, vTex ? yn : 1)}>{t.buyNow} <ShoppingBag size={16} /></button>
+                    <button className="outline-btn full" disabled={vTex && !yn} onClick={() => addToCart(viewing, vNoSize ? "" : size, false, vTex ? yn : 1)}>{t.addBag}</button>
+                  </>}
+                {viewing.ownerId && <button className="outline-btn full" onClick={() => { const v = viewing; setViewing(null); setChatTailor(normTailor({ name: v.seller, city: v.location, phone: store.stores.find(x => x.name === v.seller)?.phone ?? "", initials: v.seller.slice(0, 2).toUpperCase() })); }}><MessageCircle size={17} /> {t.pmChatSeller}</button>}
+                {sellerPhone(viewing) && <a className="outline-btn full" href={`tel:+${sellerPhone(viewing)}`}><Phone size={17} /> {t.callSeller}</a>}
+                <button className={saved.includes(viewing.id) ? "text-btn center saved-txt" : "text-btn center"} onClick={() => toggleSave(viewing.id)}><Heart size={15} fill={saved.includes(viewing.id) ? "currentColor" : "none"} /> {t.savedChip}</button>
+              </div>
             </div>
           </div>
         </div>

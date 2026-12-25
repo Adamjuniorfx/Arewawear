@@ -548,7 +548,8 @@ footer { background: var(--g900); color: #cfe3bd; padding: 56px 6% 28px; border-
 .subtotal { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: var(--muted); }
 .subtotal strong { font-family: var(--font-display); font-size: 24px; color: var(--ink); }
 
-.product-modal { width: min(100%, 860px); padding: 0; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; }
+.product-modal { width: min(100%, 860px); padding: 0; display: flex; flex-direction: column; overflow: hidden; max-height: 92vh; max-height: 92dvh; }
+.pm-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: 1fr 1fr; }
 .pm-image { position: relative; background: var(--mint); min-height: 480px; }
 .pm-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pm-info { padding: 40px 34px; }
@@ -566,9 +567,9 @@ footer { background: var(--g900); color: #cfe3bd; padding: 56px 6% 28px; border-
 .request-modal .tailor-stats { padding: 14px 0; }
 
 @media (max-width: 760px) {
-  .product-modal { grid-template-columns: 1fr; }
+  .pm-scroll { grid-template-columns: 1fr; }
   .pm-image { min-height: 280px; height: 300px; }
-  .pm-info { padding: 26px 22px 30px; }
+  .pm-info { padding: 26px 22px calc(30px + env(safe-area-inset-bottom, 0px)); }
   .sortbar { justify-content: flex-start; margin-top: 0; }
   .wa-float { right: 16px; bottom: 16px; width: 52px; height: 52px; }
 }
