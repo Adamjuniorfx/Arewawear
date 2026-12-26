@@ -67,7 +67,8 @@ export function VerifyPanel({ t, account }: { t: T; account: Account }) {
   );
 
   const emailOk = !!user?.email_confirmed_at;
-  const phoneOk = !!user?.phone_confirmed_at;
+  // the SMS check counts only for the number on the account now, which the person may have changed since
+  const phoneOk = !!user?.phone_confirmed_at && normPhone(String(user?.phone ?? "")) === normPhone(account.phone);
   const idStatus = idCheck?.status || "";
   const idLine = idStatus === "approved" ? t.veIdOk : idStatus === "pending" ? t.veIdPending : idStatus === "rejected" ? t.veIdNo : t.veIdNone;
   const smsError = (e: unknown) => (/already|registered|exists|taken|in use/i.test(e instanceof Error ? e.message : "") ? t.veSmsTaken : t.veSmsOff);

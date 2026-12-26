@@ -7,7 +7,7 @@
  * rest of the app the same. Passwords are never stored as plain text.
  */
 import { useCallback, useEffect, useState } from "react";
-import { cloudEnabled, useAuth as useCloudAuth, cloudSignUp, cloudSignIn, cloudSignOut, cloudRpc, cloudSet, cloudSave, cloudDelete, cloudFetchDoc, cloudSnapshot, cloudRestore, cloudIsAdmin, myUid, watchCollection, watchDoc, type Row } from "./cloud";
+import { cloudEnabled, useAuth as useCloudAuth, cloudSignUp, cloudSignIn, cloudSignOut, cloudRpc, cloudSet, cloudSave, cloudDelete, cloudFetchDoc, cloudSnapshot, cloudRestore, cloudRequestReset, cloudIsAdmin, myUid, watchCollection, watchDoc, type Row } from "./cloud";
 import { pinAvailable, pinBelongsTo, pinName, pinSaved, pinUnlock, pinResave, pinForget, pinSetLocked, pinSetupRequest, requestPinSignOut } from "./pin";
 
 export type Role = "buyer" | "seller" | "tailor";
@@ -19,6 +19,8 @@ export type Account = {
   pay?: PayDetails; // buyers keep theirs here; sellers and tailors keep theirs on their shop record
 };
 export type SignUp = Omit<Account, "id" | "passHash" | "date"> & { password: string };
+/** The details a person gives at sign-up and can change later from their profile. */
+export type Details = Pick<Account, "phone" | "dob" | "address" | "country" | "state" | "city">;
 export type AuthErr = "role" | "email" | "phone" | "user" | "dob" | "addr" | "country" | "state" | "city" | "pass" | "taken" | "login" | "confirm";
 /** Errors from signing back in with the PIN saved on this phone. */
 export type PinErr = "pinwrong" | "pinlocked" | "pinexpired" | "pinnone" | "pinoffline";
@@ -55,17 +57,29 @@ async function hashPass(pw: string, salt: string): Promise<string> {
   return "x" + (h >>> 0).toString(16);
 }
 
-export function validate(d: SignUp): AuthErr | null {
-  if (!ROLES.includes(d.role)) return "role";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email.trim())) return "email";
+/** Trim the details and keep the phone number in one form (234…), ready to check and save. */
+export const tidyDetails = (d: Details): Details => ({
+  phone: normPhone(d.phone), dob: d.dob, address: d.address.trim(), country: d.country.trim(), state: (d.state ?? "").trim(), city: (d.city ?? "").trim(),
+});
+
+/** Checks the details given at sign-up or later on the profile. Returns the first problem, or null. */
+export function validateDetails(d: Details): AuthErr | null {
   const ph = normPhone(d.phone); if (ph.length < 8 || ph.length > 15) return "phone";
-  if (!/^[a-z0-9_.]{3,20}$/.test(d.username.trim().toLowerCase())) return "user";
   const t = Date.parse(d.dob);
   if (!d.dob || Number.isNaN(t) || t > Date.now() || new Date(t).getFullYear() < 1900) return "dob";
   if (d.address.trim().length < 5) return "addr";
   if (d.country.trim().length < 2) return "country";
   if ((d.state ?? "").trim().length < 2) return "state";
   if ((d.city ?? "").trim().length < 2) return "city";
+  return null;
+}
+
+export function validate(d: SignUp): AuthErr | null {
+  if (!ROLES.includes(d.role)) return "role";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email.trim())) return "email";
+  const ph = normPhone(d.phone); if (ph.length < 8 || ph.length > 15) return "phone";
+  if (!/^[a-z0-9_.]{3,20}$/.test(d.username.trim().toLowerCase())) return "user";
+  const bad = validateDetails(d); if (bad) return bad;
   if (d.password.length < 6) return "pass";
   return null;
 }
@@ -101,6 +115,34 @@ export async function signInWithEmail(ident: string, password: string, opts: { n
     pinSetLocked(false);
   }
   return { ok: true, account };
+}
+
+/**
+ * Email a password-reset link to the account that matches an email, phone number or username.
+ * The answer is the same whether or not an account matches, so nobody can test which emails have accounts.
+ */
+export async function requestPasswordReset(ident: string): Promise<"sent" | "fail"> {
+  const q = ident.trim().toLowerCase(); const qp = normPhone(ident);
+  try {
+    const email = await cloudRpc<string | null>("login_email", { p_ident: q, p_phone: qp.length >= 8 ? qp : "" });
+    if (email) await cloudRequestReset(email, `${window.location.origin}/`);
+    return "sent";
+  } catch { return "fail"; }
+}
+
+/**
+ * A password-reset link opens this site with the reset token in the address.
+ * Reads the token once and clears it from the address bar. Null when the address has no reset details.
+ */
+export function takeRecoveryToken(): { token: string } | { expired: true } | null {
+  if (typeof window === "undefined" || !window.location.hash) return null;
+  const p = new URLSearchParams(window.location.hash.slice(1));
+  const at = p.get("access_token");
+  let out: { token: string } | { expired: true } | null = null;
+  if (p.get("type") === "recovery" && at) out = { token: at };
+  else if (p.get("error_code") === "otp_expired") out = { expired: true };
+  if (out) { try { window.history.replaceState(null, "", window.location.pathname + window.location.search); } catch {} }
+  return out;
 }
 
 /** Unlock the app with the PIN saved on this phone (Android app only). The app stays locked until this works. */
@@ -184,7 +226,21 @@ function useCloudAccounts() {
     catch (e) { console.warn("payment account", e); return "fail"; }
   }
 
-  return { ready: c.ready, account: profile, accounts, register, login: signInWithEmail, logout, remove, savePay, pinName: pinName(), unlockPin: cloudUnlockPin };
+  /** Save the person's own details: phone, date of birth, country, state, city and address. Email, username and payment are not changed here. */
+  async function saveDetails(acc: Account, d: Details): Promise<AuthErr | "fail" | null> {
+    const next = tidyDetails(d);
+    const bad = validateDetails(next); if (bad) return bad;
+    if (!acc.id) return "fail";
+    if (next.phone !== normPhone(acc.phone)) {
+      // a new phone number must not belong to another account, because the phone number is also a way to sign in
+      try { if (await cloudRpc<string | null>("account_conflict", { p_username: "", p_email: "", p_phone: next.phone })) return "taken"; }
+      catch { return "fail"; }
+    }
+    try { await cloudSave("accounts", acc.id, { ...acc, ...next }, acc.id); return null; }
+    catch (e) { console.warn("account details", e); return "fail"; }
+  }
+
+  return { ready: c.ready, account: profile, accounts, register, login: signInWithEmail, logout, remove, savePay, saveDetails, pinName: pinName(), unlockPin: cloudUnlockPin };
 }
 
 export function useAuthUser() {
@@ -241,6 +297,18 @@ function useLocalAccounts() {
     return null;
   }
 
+  /** Save the person's own details (see the cloud version). */
+  async function saveDetails(acc: Account, d: Details): Promise<AuthErr | "fail" | null> {
+    const next = tidyDetails(d);
+    const bad = validateDetails(next); if (bad) return bad;
+    const all = readJSON<Account[]>(AK, []);
+    if (!acc.id || !all.some(a => a.id === acc.id)) return "fail";
+    if (all.some(a => a.id !== acc.id && normPhone(a.phone) === next.phone)) return "taken";
+    writeJSON(AK, all.map(a => (a.id === acc.id ? { ...a, ...next } : a)));
+    ping();
+    return null;
+  }
+
   // No PIN on a device-only account list.
-  return { ready, account, accounts, register, login, logout, remove, savePay, pinName: null as string | null, unlockPin: async (): Promise<PinLogin> => ({ ok: false, err: "pinnone" }) };
+  return { ready, account, accounts, register, login, logout, remove, savePay, saveDetails, pinName: null as string | null, unlockPin: async (): Promise<PinLogin> => ({ ok: false, err: "pinnone" }) };
 }

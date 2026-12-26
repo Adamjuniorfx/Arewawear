@@ -10,8 +10,8 @@ import {
 import { dict, type Lang } from "./i18n";
 import { px, payOf, useStore, normTailor, tailorQueue, tailorRating, commissionRate, commissionOn, JOB_STATUSES, SUPPORT_NAME, SUPPORT_EMAIL, type JobStatus, type Order, type Product, type Tailor, type TrackStep } from "./store";
 import { TailorPage, ChatSheet, SewWizard } from "./tailor-page";
-import { useAuthUser, fullAddress, type Role } from "./auth";
-import { AuthSheet, type AuthMode } from "./auth-sheet";
+import { useAuthUser, fullAddress, takeRecoveryToken, type Role } from "./auth";
+import { AuthSheet, ResetSheet, type AuthMode } from "./auth-sheet";
 import { go } from "./nav";
 import { CheckoutSheet, type CheckoutStep } from "./checkout";
 import { AppLoader } from "./app-loader";
@@ -59,8 +59,11 @@ export default function Home() {
   const auth = useAuthUser();
   const account = auth.account;
   useEffect(() => { if (account) setOrd(o => ({ ...o, name: o.name || account.username, phone: o.phone || account.phone, address: o.address || fullAddress(account) })); }, [account]);
-  const [authOpen, setAuthOpen] = useState<{ mode: AuthMode; role?: Role } | null>(null);
-  const openAuth = (mode: AuthMode = "signin", role?: Role) => { setMobileMenu(false); setAuthOpen({ mode, role }); };
+  const [authOpen, setAuthOpen] = useState<{ mode: AuthMode; role?: Role; forgot?: boolean } | null>(null);
+  const openAuth = (mode: AuthMode = "signin", role?: Role, forgot?: boolean) => { setMobileMenu(false); setAuthOpen({ mode, role, forgot }); };
+  // a password-reset link from email opens the site with its token in the address; read once, then cleared from the address bar
+  const [recovery, setRecovery] = useState<{ token: string } | { expired: true } | null>(null);
+  useEffect(() => { const r = takeRecoveryToken(); if (r) setRecovery(r); }, []);
   // fill the custom-tailoring form from the signed-in account
   useEffect(() => { if (account) setForm(f => ({ ...f, name: f.name || account.username, phone: f.phone || account.phone, location: f.location || [account.city, account.state].filter(Boolean).join(", ") || account.address })); }, [account]);
 
@@ -121,7 +124,6 @@ export default function Home() {
     return f;
   })();
 
-  const cartCount = lines.reduce((n, l) => n + l.qty, 0);
   // idx is the line's place in the cart, so edits hit the right line even when two lines look alike.
   // mc is the monogram this product offers now; a line's initials and method count only while it does.
   // unit is one piece (or one yard) with the monogram fee when initials are set.
@@ -135,6 +137,8 @@ export default function Home() {
     })
     .filter(l => l.p);
   const subtotal = cartItems.reduce((n, l) => n + l.unit * l.qty, 0);
+  // the count is the bag's lines that are still on sale, so the number matches what the bag shows
+  const cartCount = cartItems.reduce((n, l) => n + l.qty, 0);
   // the open product: Textiles are bought by the yard; monograms are chosen later, in the cart
   const vTex = viewing ? isTextile(viewing.type) : false;
   // Textiles and Monogram items are not picked by size
@@ -633,7 +637,8 @@ export default function Home() {
       {/* TAILOR PAGE, CHAT, SEWING ORDER */}
       {viewTailor && !sewTailor && <TailorPage t={t} account={account} tailor={viewTailor} store={store} onClose={() => setViewTailor(null)} onChat={() => setChatTailor(viewTailor)} onSew={() => setSewTailor(viewTailor)} />}
       {sewTailor && <SewWizard t={t} account={account} tailor={sewTailor} store={store} onBack={() => setSewTailor(null)} onClose={() => { setSewTailor(null); setViewTailor(null); }} onChat={() => setChatTailor(sewTailor)} />}
-      {authOpen && <AuthSheet t={t} auth={auth} mode={authOpen.mode} presetRole={authOpen.role} settings={settings} supportPhone={supportPhone} payDetails={auth.account ? payOf(auth.account, store.stores, store.tailors) : null} onSavePay={async pay => { const me = auth.account; if (!me) return "signin"; return me.role === "buyer" ? auth.savePay(me, pay) : store.savePayFor(me, pay); }} onClose={() => setAuthOpen(null)} onOpenShop={r => { setAuthOpen(null); go(r === "seller" ? "/seller/" : "/tailor/"); }} />}
+      {recovery && <ResetSheet t={t} token={"token" in recovery ? recovery.token : null} onDone={() => { setRecovery(null); openAuth("signin"); }} onNewLink={() => { setRecovery(null); openAuth("signin", undefined, true); }} onClose={() => setRecovery(null)} />}
+      {authOpen && <AuthSheet t={t} auth={auth} mode={authOpen.mode} presetRole={authOpen.role} startForgot={authOpen.forgot} settings={settings} supportPhone={supportPhone} payDetails={auth.account ? payOf(auth.account, store.stores, store.tailors) : null} onSavePay={async pay => { const me = auth.account; if (!me) return "signin"; return me.role === "buyer" ? auth.savePay(me, pay) : store.savePayFor(me, pay); }} onClose={() => setAuthOpen(null)} onOpenShop={r => { setAuthOpen(null); go(r === "seller" ? "/seller/" : "/tailor/"); }} />}
       {chatTailor && <ChatSheet t={t} account={account} tailor={chatTailor} store={store} onClose={() => setChatTailor(null)} />}
       {supportOpen && (
         <div className="modal-backdrop" onClick={() => setSupportOpen(false)}>

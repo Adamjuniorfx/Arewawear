@@ -202,6 +202,21 @@ export async function cloudPhoneVerify(phone: string, token: string) {
   if (!r.ok) throw await authFail(r);
 }
 
+/** Email a link to reset the password. The link opens redirectTo with the reset token in the address. */
+export async function cloudRequestReset(email: string, redirectTo: string) {
+  const r = await fetch(`${URL_}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`, {
+    method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email: email.trim() }),
+  });
+  if (!r.ok) throw await authFail(r);
+}
+/** Set a new password, using the token from a reset link. */
+export async function cloudSetPassword(token: string, password: string) {
+  const r = await fetch(`${URL_}/auth/v1/user`, {
+    method: "PUT", headers: { apikey: KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ password }),
+  });
+  if (!r.ok) throw await authFail(r);
+}
+
 /* ---------- data calls ---------- */
 const headers = (extra: Record<string, string> = {}) => ({
   apikey: KEY, Authorization: `Bearer ${session?.access_token || KEY}`, "Content-Type": "application/json", ...extra,
