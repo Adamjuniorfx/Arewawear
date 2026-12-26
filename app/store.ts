@@ -88,14 +88,11 @@ export const normTailor = (t: Partial<Tailor> & { name: string }): Tailor => {
   return { city: "", rating: "4.5", jobs: "0+", specialty: "", initials: "", phone: "", address: "", queueBase: 0, avgDays: 4, workers: 2, accepting: true,
     prices: d ? d.prices : P(25000, 15000, 18000, 20000), ...t } as Tailor;
 };
-/** Payment details for a tailor: their own if they filled them in, otherwise the shop-wide ones from Admin. */
-export const tailorPay = (t: Tailor, s: Settings): TailorPay => {
-  const own = t.pay && t.pay.bankName && t.pay.accountNumber;
-  return {
-    bankName: own ? t.pay!.bankName : s.bankName, accountName: own ? t.pay!.accountName : s.accountName, accountNumber: own ? t.pay!.accountNumber : s.accountNumber,
-    cashOk: t.pay ? t.pay.cashOk : true, depositPct: Math.min(100, Math.max(10, t.pay?.depositPct ?? 50)),
-  };
-};
+/** What a buyer pays a sewing job into: always the ArewaWear account from Admin settings. A tailor's own bank details are for ArewaWear's payouts, not for buyers. */
+export const tailorPay = (t: Tailor, s: Settings): TailorPay => ({
+  bankName: s.bankName, accountName: s.accountName, accountNumber: s.accountNumber,
+  cashOk: t.pay ? t.pay.cashOk : true, depositPct: Math.min(100, Math.max(10, t.pay?.depositPct ?? 50)),
+});
 /** The payment account a person has on file: a seller's or tailor's shop record, or a buyer's own. */
 export const payOf = (acc: { id: string; role: string; pay?: PayDetails }, stores: SellerStore[], tailors: Tailor[]): PayDetails | null => {
   if (acc.role === "seller") {

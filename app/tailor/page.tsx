@@ -3,7 +3,7 @@
 import "./tailor.css";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { GARMENTS, JOB_STATUSES, useStore, type JobStatus, type SewJob, type Tailor, type TailorPay } from "../store";
+import { GARMENTS, JOB_STATUSES, useStore, commissionRate, commissionOn, type JobStatus, type SewJob, type Tailor, type TailorPay } from "../store";
 import { useAuthUser } from "../auth";
 import { AppLoader } from "../app-loader";
 
@@ -18,11 +18,11 @@ const L = {
     kindLbl: "Type", kindWork: "Finished work", kindMono: "Monogram (initials)", needPrice: "Enter the price of one piece.",
     workH: "Post your finished clothes", workP: "Photos appear on the main page and on your public page so new customers can see your work.", photo: "Choose photo", whatIs: "What is it? (e.g. Babban riga, white)", priceOpt: "Price in ₦ (optional)", post: "Post", del: "Delete", noWork: "No posts yet.", needPhoto: "Choose a photo first.", needTitle: "Write a short title.", sewnHint: "Add a photo of the finished cloth. The customer sees it under My sewn cloth in their account.", sewnAdd: "Add photo", sewnChange: "Change photo", sewnRemove: "Remove photo", sewnFail: "Could not save the photo. Try a smaller one.",
     noChats: "No messages yet. Customers who chat with your shop will appear here.", reply: "Write a reply…", send: "Send", guest: "Guest customer",
-    payH: "How customers pay you", bank: "Bank name", accName: "Account name", accNo: "Account number", cash: "Accept cash when the customer collects or receives the clothes", dep: "Deposit to start sewing (%)", payNote: "Customers see these details when they choose bank transfer.",
+    payH: "Where ArewaWear pays you", bank: "Bank name", accName: "Account name", accNo: "Account number", cash: "Accept cash when the customer collects or receives the clothes", dep: "Deposit to start sewing (%)", payNote: "Customers pay ArewaWear. ArewaWear pays your sewing to these details after its fee.",
     save: "Save", saved: "Saved",
     qTitle: "Your queue and timing", qHint: "Customers see these numbers when they choose your shop. Change them whenever your work load changes.", clothDays: "Days to sew this cloth", qFail: "Could not save. Check your connection and try again.",
     shopName: "Shop name", specialty: "What you sew (e.g. Babban riga, Kaftan)", bio: "About your shop", city: "City / State", address: "Workshop address", phone: "Phone / WhatsApp number",
-    days: "Days to finish one cloth", workers: "People sewing at the same time", queue: "Clothes already waiting", prices: "Sewing price for each outfit (₦)",
+    days: "Days to finish one cloth", workers: "People sewing at the same time", queue: "Clothes already waiting", prices: "Sewing price for each outfit (₦)", splitNote: "ArewaWear fee ({pct}%): {fee}. You receive {net}.",
     garments: ["Babban riga", "Kaftan / Senator", "Women's traditional wear", "Other custom outfit"],
     errName: "Enter your shop name.", errDays: "Days must be between 1 and 60.", errTaken: "That shop name is already used. Choose another.", errPrice: "Enter a price for every outfit.", errBank: "Enter bank name, account name and account number.",
   },
@@ -35,11 +35,11 @@ const L = {
     kindLbl: "Nau'i", kindWork: "Aikin da ka gama", kindMono: "Monogram (harafin suna)", needPrice: "Rubuta farashin yanki ɗaya.",
     workH: "Saka dinkunan da ka gama", workP: "Hotunan za su bayyana a babban shafi da kuma a shafinka don sabbin kwastomomi su ga aikinka.", photo: "Zaɓi hoto", whatIs: "Menene wannan? (misali Babban riga, fari)", priceOpt: "Farashi a ₦ (ba dole ba)", post: "Saka", del: "Share", noWork: "Babu abin da aka saka tukuna.", needPhoto: "Zaɓi hoto tukuna.", needTitle: "Rubuta ɗan taken.", sewnHint: "Ƙara hoton kayan da aka gama dinkinsa. Kwastoma zai gan shi a asusunsa ƙarƙashin Kayana da aka dinka.", sewnAdd: "Ƙara hoto", sewnChange: "Canza hoto", sewnRemove: "Cire hoto", sewnFail: "Ba a iya ajiye hoton ba. Gwada ƙarami.",
     noChats: "Babu saƙo tukuna. Kwastomomin da suka yi magana da shagonka za su bayyana a nan.", reply: "Rubuta amsa…", send: "Aika", guest: "Kwastoma baƙo",
-    payH: "Yadda kwastomomi za su biya ka", bank: "Sunan banki", accName: "Sunan asusu", accNo: "Lambar asusu", cash: "Karɓi kuɗi a hannu lokacin da kwastoma ya karɓi kayan", dep: "Kuɗin farawa dinki (%)", payNote: "Kwastomomi suna ganin waɗannan bayanai idan suka zaɓi tura ta banki.",
+    payH: "Inda ArewaWear zai biya ka", bank: "Sunan banki", accName: "Sunan asusu", accNo: "Lambar asusu", cash: "Karɓi kuɗi a hannu lokacin da kwastoma ya karɓi kayan", dep: "Kuɗin farawa dinki (%)", payNote: "Kwastomomi suna biyan ArewaWear. ArewaWear zai biya ka kuɗin dinki a wannan asusu bayan kuɗin sa.",
     save: "Ajiye", saved: "An ajiye",
     qTitle: "Jerin yadin da ke jira da lokaci", qHint: "Kwastomomi suna ganin waɗannan lambobi idan sun zaɓi shagonka. Ka canza su duk lokacin da aikinka ya canja.", clothDays: "Kwanakin dinka wannan yadin", qFail: "Ba a iya ajiyewa ba. Duba intanet ka sake gwadawa.",
     shopName: "Sunan shago", specialty: "Abin da kake dinka (misali Babban riga, Kaftan)", bio: "Game da shagonka", city: "Birni / Jiha", address: "Adireshin wurin dinki", phone: "Lambar waya / WhatsApp",
-    days: "Kwanaki don kammala yadi ɗaya", workers: "Masu dinki a lokaci ɗaya", queue: "Yadin da ke jira", prices: "Farashin dinki na kowane iri (₦)",
+    days: "Kwanaki don kammala yadi ɗaya", workers: "Masu dinki a lokaci ɗaya", queue: "Yadin da ke jira", prices: "Farashin dinki na kowane iri (₦)", splitNote: "Kuɗin ArewaWear ({pct}%): {fee}. Kai kana karɓa {net}.",
     garments: ["Babban riga", "Kaftan / Senator", "Kayan gargajiya na mata", "Wani dinki na musamman"],
     errName: "Rubuta sunan shago.", errDays: "Kwanaki su kasance 1 zuwa 60.", errTaken: "An riga an yi amfani da wannan sunan shago. Zaɓi wani.", errPrice: "Rubuta farashi na kowane iri.", errBank: "Rubuta sunan banki, sunan asusu da lambar asusu.",
   },
@@ -359,6 +359,7 @@ function Profile({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) =
     if (store.saveTailorProfile(shop.name, next) === "taken") { setErr(t.errTaken); return; }
     setErr(""); say(t.saved);
   }
+  const pct = commissionRate(store.settings);
   return (
     <form className="tw-form" onSubmit={save}>
       <label>{t.shopName}<input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
@@ -367,7 +368,15 @@ function Profile({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) =
       <div className="two"><label>{t.city}<input value={f.city} onChange={e => setF({ ...f, city: e.target.value })} /></label><label>{t.phone}<input type="tel" inputMode="tel" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></label></div>
       <label>{t.address}<input value={f.address} onChange={e => setF({ ...f, address: e.target.value })} /></label>
       <h3>{t.prices}</h3>
-      <div className="two">{GARMENTS.map((g, i) => <label key={g}>{t.garments[i]}<input inputMode="numeric" value={prices[g]} onChange={e => setPrices({ ...prices, [g]: e.target.value.replace(/\D/g, "") })} /></label>)}</div>
+      <div className="two">{GARMENTS.map((g, i) => {
+        const p = Math.round(Number(prices[g]) || 0);
+        const cut = commissionOn(p, pct);
+        return (
+          <label key={g}>{t.garments[i]}<input inputMode="numeric" value={prices[g]} onChange={e => setPrices({ ...prices, [g]: e.target.value.replace(/\D/g, "") })} />
+            {p > 0 && <small style={{ fontWeight: 600, color: "var(--muted)" }}>{t.splitNote.replace("{pct}", String(pct)).replace("{fee}", money(cut)).replace("{net}", money(p - cut))}</small>}
+          </label>
+        );
+      })}</div>
       <label className="tw-check"><input type="checkbox" checked={f.accepting} onChange={e => setF({ ...f, accepting: e.target.checked })} /> {t.shopOpen}</label>
       {err && <div className="tw-err">{err}</div>}
       <button className="primary-btn">{t.save}</button>

@@ -12,12 +12,13 @@ import {
 import { lineText, WORDS_EN } from "../lines";
 import "./admin.css";
 
-type Tab = "dashboard" | "users" | "products" | "orders" | "jobs" | "requests" | "tailors" | "messages" | "reviews" | "settings";
+type Tab = "dashboard" | "users" | "products" | "orders" | "jobs" | "payouts" | "requests" | "tailors" | "messages" | "reviews" | "settings";
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "dashboard", label: "Dashboard", icon: "📊" },
   { id: "products", label: "Products", icon: "👔" },
   { id: "orders", label: "Orders", icon: "🛍" },
   { id: "jobs", label: "Sewing jobs", icon: "📋" },
+  { id: "payouts", label: "Payouts", icon: "💸" },
   { id: "requests", label: "Custom requests", icon: "✂" },
   { id: "tailors", label: "Tailors", icon: "🧵" },
   { id: "messages", label: "Messages", icon: "💬" },
@@ -214,6 +215,46 @@ export default function Admin() {
   const yourCut = orders.filter(o => notCancelled(o.status)).reduce((n, o) => n + orderCut(o), 0) + jobs.filter(j => notCancelled(j.status)).reduce((n, j) => n + jobCut(j), 0);
   const goodsSold = orders.filter(o => notCancelled(o.status)).reduce((n, o) => n + orderGoods(o), 0) + jobs.filter(j => notCancelled(j.status)).reduce((n, j) => n + j.price, 0);
   const sellersShare = goodsSold - yourCut;
+  // What the admin pays each seller and tailor. Transfers only: cash is paid straight to the seller or tailor.
+  // A row's fee is your percentage of that row's amount. "Paid" is set when a buyer taps I have paid, or when you mark it.
+  type PayoutRow = { id: string; date: string; what: string; gross: number; fee: number; net: number; pct: number; paid: boolean };
+  type Payee = { key: string; role: "seller" | "tailor"; name: string; bank: { bankName: string; accountName: string; accountNumber: string } | null; rows: PayoutRow[] };
+  const payees: Payee[] = (() => {
+    const map = new Map<string, Payee>();
+    const add = (role: "seller" | "tailor", name: string, row: PayoutRow) => {
+      const key = role + "|" + name;
+      let p = map.get(key);
+      if (!p) {
+        const acc = role === "seller" ? store.stores.find(s => s.name === name) : tailors.find(x => x.name === name)?.pay;
+        p = { key, role, name, bank: acc && acc.bankName && acc.accountNumber ? { bankName: acc.bankName, accountName: acc.accountName, accountNumber: acc.accountNumber } : null, rows: [] };
+        map.set(key, p);
+      }
+      p.rows.push(row);
+    };
+    const pctOf = (x: { commissionPct?: number }) => (typeof x.commissionPct === "number" ? x.commissionPct : commissionRate(settings));
+    for (const o of orders) {
+      if (o.status === "cancelled" || o.payMethod === "cash") continue;
+      const bySeller = new Map<string, number>();
+      for (const i of o.items) bySeller.set(i.seller ?? "", (bySeller.get(i.seller ?? "") ?? 0) + i.price * i.qty);
+      bySeller.forEach((gross, seller) => {
+        if (!seller) return;
+        const pct = pctOf(o);
+        const fee = commissionOn(gross, pct);
+        add("seller", seller, { id: o.id, date: o.date, what: "Order", gross, fee, net: gross - fee, pct, paid: !!o.paid });
+      });
+    }
+    for (const j of jobs) {
+      if (j.status === "cancelled" || j.payMethod === "cash" || !(j.payNow > 0)) continue;
+      const pct = pctOf(j);
+      const fee = commissionOn(j.payNow, pct);
+      add("tailor", j.tailor, { id: j.id, date: j.date, what: j.payPlan === "deposit" ? "Deposit" : "Sewing", gross: j.payNow, fee, net: j.payNow - fee, pct, paid: !!j.paid });
+    }
+    return Array.from(map.values()).sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === "seller" ? -1 : 1));
+  })();
+  const readyNet = (p: Payee) => p.rows.filter(r => r.paid).reduce((n, r) => n + r.net, 0);
+  const waitNet = (p: Payee) => p.rows.filter(r => !r.paid).reduce((n, r) => n + r.net, 0);
+  const readyAll = payees.reduce((n, p) => n + readyNet(p), 0);
+  const waitAll = payees.reduce((n, p) => n + waitNet(p), 0);
   const newOrders = orders.filter(o => o.status === "new").length;
   const newReq = requests.filter(r => r.status === "new").length;
   const newJobs = jobs.filter(j => j.status === "new").length;
@@ -333,10 +374,11 @@ export default function Admin() {
             {orders.length === 0 ? <div className="ad-empty">No orders yet. They appear here when a customer places an order from the bag.</div> :
               <div className="ad-list">{orders.map(o => (
                 <div className="ad-order" key={o.id}>
-                  <div className="ad-order-h"><div><strong>{o.id}</strong><small>{fmtDate(o.date)}</small></div><strong>{money(o.total)}</strong></div>
+                  <div className="ad-order-h"><div><strong>{o.id}</strong><small>{fmtDate(o.date)} · {o.payMethod === "cash" ? "cash on delivery or pickup" : o.paid ? "✅ paid" : "⏳ not marked paid"}</small></div><strong>{money(o.total)}</strong></div>
                   <ul>{o.items.map((i, k) => <li key={k}>{i.name} <small>({lineText(i, WORDS_EN)})</small>{i.yard ? "" : ` × ${i.qty}`} <span>{money(i.price * i.qty)}</span></li>)}</ul>
                   <div className="ad-order-f">
                     <select value={o.status} onChange={e => setOrder(o.id, { status: e.target.value as Order["status"] })} className={"pill " + o.status}>{ORDER_STATUSES.map(s => <option key={s}>{s}</option>)}</select>
+                    {o.payMethod !== "cash" && <button onClick={() => setOrder(o.id, { paid: !o.paid })}>{o.paid ? "Mark unpaid" : "Mark paid"}</button>}
                     <button className="danger" onClick={() => { if (confirm("Delete this order?")) store.saveOrders(orders.filter(x => x.id !== o.id)); }}>Delete</button>
                   </div>
                 </div>
@@ -412,6 +454,33 @@ export default function Admin() {
                     <button onClick={() => setOpenJob(openJob === j.id ? "" : j.id)}>{openJob === j.id ? "Hide sizes" : "Show sizes"}</button>
                     <a className="ad-btn" href={`tel:+${phoneDigits(j.phone)}`}>📞 Call</a>
                     <button className="danger" onClick={() => { if (confirm("Delete this job?")) store.saveJobs(jobs.filter(x => x.id !== j.id)); }}>Delete</button>
+                  </div>
+                </div>
+              ))}</div>}
+          </section>
+        )}
+
+        {tab === "payouts" && (
+          <section>
+            <h1>Payouts</h1>
+            <p className="ad-note">Buyers pay the ArewaWear account. Pay each seller and tailor to the bank details they gave you, after your fee. Cash sales are settled directly between the buyer and the seller or tailor, so they are not listed. Check your bank before you pay out: “paid” is set when a buyer taps I have paid, or when you mark it on Orders or Sewing jobs. A sewing deposit counts at the deposit amount only, because the app does not track the balance yet.</p>
+            <div className="ad-stats">
+              <div><small>Ready to pay out</small><strong>{money(readyAll)}</strong><span>paid, after your fee</span></div>
+              <div><small>Waiting for payment</small><strong>{money(waitAll)}</strong><span>not paid yet, after your fee</span></div>
+            </div>
+            {payees.length === 0 ? <div className="ad-empty">No transfer orders or sewing payments yet.</div> :
+              <div className="ad-list">{payees.map(p => (
+                <div className="ad-order" key={p.key}>
+                  <div className="ad-order-h"><div><strong>{p.name}</strong><small>{p.role === "seller" ? "Seller" : "Tailor"} · {p.rows.length} payment(s)</small></div><strong>{money(readyNet(p))}</strong></div>
+                  <div className="ad-kv">
+                    {p.bank
+                      ? <p><b>Bank</b> {p.bank.bankName} · {p.bank.accountName} · {p.bank.accountNumber}</p>
+                      : <p><b>Bank</b> No payment details yet. They add them in their account.</p>}
+                    <p><b>Ready to pay</b> {money(readyNet(p))}</p>
+                    <p><b>Waiting</b> {money(waitNet(p))}</p>
+                    {p.rows.map(r => (
+                      <p key={r.id}><b>{r.id}</b> {fmtDate(r.date)} · {r.what} {money(r.gross)} − fee {money(r.fee)} ({r.pct}%) = {money(r.net)} · {r.paid ? "✅ paid" : "⏳ not paid"}</p>
+                    ))}
                   </div>
                 </div>
               ))}</div>}
