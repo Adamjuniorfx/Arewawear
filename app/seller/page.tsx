@@ -24,7 +24,7 @@ const L = {
     dlv: "Delivery", pkp: "Pickup", cashPay: "Cash", transferPay: "Bank transfer",
     noOrders: "No orders yet. Orders for your products appear here when buyers order from the bag.", buyer: "Buyer", status: "Status", whatsapp: "Call", yourTotal: "Your items", size: "Size", guest: "Guest buyer",
     noChats: "No messages yet. Buyers who chat with your store will appear here.", reply: "Write a reply…", send: "Send",
-    payH: "Where ArewaWear pays you", bank: "Bank name", accName: "Account name", accNo: "Account number", cod: "Accept cash on delivery / pickup", pickup: "Buyers can pick up from my address", deliv: "I can deliver", fee: "Delivery fee (₦)", payNote: "Buyers pay ArewaWear. ArewaWear pays your sales to these details after its fee.", splitNote: "ArewaWear fee ({pct}%): {fee}. You receive {net}{unit}.",
+    payH: "Where ArewaWear pays you", bank: "Bank name", accName: "Account name", accNo: "Account number", cod: "Accept cash on delivery / pickup", pickup: "Buyers can pick up from my address", deliv: "I can deliver", fee: "Delivery fee (₦)", payNote: "Buyers pay ArewaWear. ArewaWear pays your sales to these details after its fee.", splitNote: "ArewaWear fees: {fee}. You receive {net}{unit}.",
     save: "Save", saved: "Saved", storeName: "Store name", about: "About your store", city: "City / State", address: "Store address", phone: "Phone / WhatsApp number", openChk: "My store is open (products visible to buyers)",
     errStore: "Enter your store name.", errTaken: "That name is already used. Choose another.", errBank: "Enter bank name, account name and account number.",
     cats: { "Men's wear": "Men's wear", "Textiles": "Textiles", "Women's wear": "Women's wear", "Readymate": "Readymate", "Caps & accessories": "Caps & accessories" } as Record<string, string>,
@@ -43,7 +43,7 @@ const L = {
     dlv: "Kai gida", pkp: "Ɗauka", cashPay: "Kuɗi a hannu", transferPay: "Tura ta banki",
     noOrders: "Babu oda tukuna. Odar kayanka za ta bayyana a nan idan masu saye sun yi oda.", buyer: "Mai saye", status: "Matsayi", whatsapp: "Call", yourTotal: "Kayanka", size: "Girma", guest: "Baƙon mai saye",
     noChats: "Babu saƙo tukuna. Masu saye da suka yi magana da shagonka za su bayyana a nan.", reply: "Rubuta amsa…", send: "Aika",
-    payH: "Inda ArewaWear zai biya ka", bank: "Sunan banki", accName: "Sunan asusu", accNo: "Lambar asusu", cod: "Karɓi kuɗi a hannu lokacin kai kaya / ɗauka", pickup: "Masu saye na iya zuwa su ɗauka a adireshina", deliv: "Zan iya kai kaya", fee: "Kuɗin kai kaya (₦)", payNote: "Masu saye suna biyan ArewaWear. ArewaWear zai biya ka kuɗin kayanka a wannan asusu bayan kuɗin sa.", splitNote: "Kuɗin ArewaWear ({pct}%): {fee}. Kai kana karɓa {net}{unit}.",
+    payH: "Inda ArewaWear zai biya ka", bank: "Sunan banki", accName: "Sunan asusu", accNo: "Lambar asusu", cod: "Karɓi kuɗi a hannu lokacin kai kaya / ɗauka", pickup: "Masu saye na iya zuwa su ɗauka a adireshina", deliv: "Zan iya kai kaya", fee: "Kuɗin kai kaya (₦)", payNote: "Masu saye suna biyan ArewaWear. ArewaWear zai biya ka kuɗin kayanka a wannan asusu bayan kuɗin sa.", splitNote: "Kuɗin ArewaWear: {fee}. Kai kana karɓa {net}{unit}.",
     save: "Ajiye", saved: "An ajiye", storeName: "Sunan shago", about: "Game da shagonka", city: "Birni / Jiha", address: "Adireshin shago", phone: "Lambar waya / WhatsApp", openChk: "Shagona a buɗe yake (masu saye na ganin kayan)",
     errStore: "Rubuta sunan shago.", errTaken: "An riga an yi amfani da wannan suna. Zaɓi wani.", errBank: "Rubuta sunan banki, sunan asusu da lambar asusu.",
     cats: { "Men's wear": "Kayan maza", "Textiles": "Yadudduka", "Women's wear": "Kayan mata", "Readymate": "Kayan shirye", "Caps & accessories": "Huluna da ƙarin kaya" } as Record<string, string>,
@@ -210,7 +210,7 @@ function Products({ t, me, store, say }: P & { say: (m: string) => void }) {
           <label>{tex ? t.pricePerYard : t.price}<input inputMode="numeric" value={f.price} onChange={e => setF({ ...f, price: e.target.value.replace(/\D/g, "") })} /></label>
           <label>{t.cat}<select value={f.type} onChange={e => setF({ ...f, type: e.target.value, sizes: [...optsFor(e.target.value)], mono: editId == null ? isClothing(e.target.value) : f.mono })}>{TYPES.map(x => <option key={x} value={x}>{t.cats[x] ?? x}</option>)}</select></label>
         </div>
-        {priceNum > 0 && <p className="tw-note">{t.splitNote.replace("{pct}", String(pct)).replace("{fee}", money(cut)).replace("{net}", money(priceNum - cut)).replace("{unit}", tex ? " " + t.perYard : "")}</p>}
+        {priceNum > 0 && <p className="tw-note">{t.splitNote.replace("{fee}", money(cut)).replace("{net}", money(priceNum - cut)).replace("{unit}", tex ? " " + t.perYard : "")}</p>}
         {tex
           ? <p className="tw-note">{t.yardHint}</p>
           : mon
@@ -223,7 +223,7 @@ function Products({ t, me, store, say }: P & { say: (m: string) => void }) {
           <label className="mono-check"><input type="checkbox" checked={f.mono} onChange={e => setF({ ...f, mono: e.target.checked })} />{t.monoOffer}</label>
           {f.mono && <>
             <label>{t.monoFee}<input inputMode="numeric" value={f.monoFee} onChange={e => setF({ ...f, monoFee: e.target.value.replace(/\D/g, "") })} /></label>
-            {monoNum > 0 && <p className="tw-note">{t.splitNote.replace("{pct}", String(pct)).replace("{fee}", money(monoCut)).replace("{net}", money(monoNum - monoCut)).replace("{unit}", "")}</p>}
+            {monoNum > 0 && <p className="tw-note">{t.splitNote.replace("{fee}", money(monoCut)).replace("{net}", money(monoNum - monoCut)).replace("{unit}", "")}</p>}
             <div><div className="tw-lbl">{t.monoWays}</div><div className="tw-sizes">{(["embroidery", "stamp"] as const).map(w => <button type="button" key={w} className={f.monoWays.includes(w) ? "on" : ""} onClick={() => setF({ ...f, monoWays: f.monoWays.includes(w) ? f.monoWays.filter(x => x !== w) : [...f.monoWays, w] })}>{w === "stamp" ? t.monoStamp : t.monoEmb}</button>)}</div></div>
           </>}
         </div>}

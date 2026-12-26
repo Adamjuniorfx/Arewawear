@@ -22,7 +22,7 @@ const L = {
     save: "Save", saved: "Saved",
     qTitle: "Your queue and timing", qHint: "Customers see these numbers when they choose your shop. Change them whenever your work load changes.", clothDays: "Days to sew this cloth", qFail: "Could not save. Check your connection and try again.",
     shopName: "Shop name", specialty: "What you sew (e.g. Babban riga, Kaftan)", bio: "About your shop", city: "City / State", address: "Workshop address", phone: "Phone / WhatsApp number",
-    days: "Days to finish one cloth", workers: "People sewing at the same time", queue: "Clothes already waiting", prices: "Sewing price for each outfit (₦)", splitNote: "ArewaWear fee ({pct}%): {fee}. You receive {net}.",
+    days: "Days to finish one cloth", workers: "People sewing at the same time", queue: "Clothes already waiting", prices: "Sewing price for each outfit (₦)", splitNote: "ArewaWear fees: {fee}. You receive {net}.",
     garments: ["Babban riga", "Kaftan / Senator", "Women's traditional wear", "Other custom outfit"],
     errName: "Enter your shop name.", errDays: "Days must be between 1 and 60.", errTaken: "That shop name is already used. Choose another.", errPrice: "Enter a price for every outfit.", errBank: "Enter bank name, account name and account number.",
   },
@@ -39,7 +39,7 @@ const L = {
     save: "Ajiye", saved: "An ajiye",
     qTitle: "Jerin yadin da ke jira da lokaci", qHint: "Kwastomomi suna ganin waɗannan lambobi idan sun zaɓi shagonka. Ka canza su duk lokacin da aikinka ya canja.", clothDays: "Kwanakin dinka wannan yadin", qFail: "Ba a iya ajiyewa ba. Duba intanet ka sake gwadawa.",
     shopName: "Sunan shago", specialty: "Abin da kake dinka (misali Babban riga, Kaftan)", bio: "Game da shagonka", city: "Birni / Jiha", address: "Adireshin wurin dinki", phone: "Lambar waya / WhatsApp",
-    days: "Kwanaki don kammala yadi ɗaya", workers: "Masu dinki a lokaci ɗaya", queue: "Yadin da ke jira", prices: "Farashin dinki na kowane iri (₦)", splitNote: "Kuɗin ArewaWear ({pct}%): {fee}. Kai kana karɓa {net}.",
+    days: "Kwanaki don kammala yadi ɗaya", workers: "Masu dinki a lokaci ɗaya", queue: "Yadin da ke jira", prices: "Farashin dinki na kowane iri (₦)", splitNote: "Kuɗin ArewaWear: {fee}. Kai kana karɓa {net}.",
     garments: ["Babban riga", "Kaftan / Senator", "Kayan gargajiya na mata", "Wani dinki na musamman"],
     errName: "Rubuta sunan shago.", errDays: "Kwanaki su kasance 1 zuwa 60.", errTaken: "An riga an yi amfani da wannan sunan shago. Zaɓi wani.", errPrice: "Rubuta farashi na kowane iri.", errBank: "Rubuta sunan banki, sunan asusu da lambar asusu.",
   },
@@ -373,7 +373,7 @@ function Profile({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) =
         const cut = commissionOn(p, pct);
         return (
           <label key={g}>{t.garments[i]}<input inputMode="numeric" value={prices[g]} onChange={e => setPrices({ ...prices, [g]: e.target.value.replace(/\D/g, "") })} />
-            {p > 0 && <small style={{ fontWeight: 600, color: "var(--muted)" }}>{t.splitNote.replace("{pct}", String(pct)).replace("{fee}", money(cut)).replace("{net}", money(p - cut))}</small>}
+            {p > 0 && <small style={{ fontWeight: 600, color: "var(--muted)" }}>{t.splitNote.replace("{fee}", money(cut)).replace("{net}", money(p - cut))}</small>}
           </label>
         );
       })}</div>
