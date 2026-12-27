@@ -14,7 +14,7 @@ const L = {
     orders: "Orders", work: "My work", chats: "Chats", pay: "Payments", profile: "Profile",
     setupH: "Finish setting up your shop", setupP: "Customers can send you cloth once your shop is open.", chk1: "Days per cloth and number of workers", chk2: "Prices for each outfit", chk3: "Payment details",
     openShop: "Open my shop for orders", shopOpen: "Your shop is open for orders", closed: "Not open for orders yet",
-    noOrders: "No orders yet. They will appear here when customers send you cloth.", paid: "Paid", customer: "Customer", sizes: "Measurements", measureMe: "Customer wants you to measure them", total: "Total", payNow: "Paid now", delivery: "Delivery", pickup: "Pickup", whatsapp: "Call", status: "Status",
+    noOrders: "No orders yet. They will appear here when customers send you cloth.", paid: "Paid", waitPay: "Waiting for ArewaWear to confirm payment", customer: "Customer", sizes: "Measurements", measureMe: "Customer wants you to measure them", total: "Total", payNow: "Paid now", delivery: "Delivery", pickup: "Pickup", whatsapp: "Call", status: "Status",
     kindLbl: "Type", kindWork: "Finished work", kindMono: "Monogram (initials)", needPrice: "Enter the price of one piece.",
     workH: "Post your finished clothes", workP: "Photos appear on the main page and on your public page so new customers can see your work.", photo: "Choose photo", whatIs: "What is it? (e.g. Babban riga, white)", priceOpt: "Price in ₦ (optional)", post: "Post", del: "Delete", noWork: "No posts yet.", needPhoto: "Choose a photo first.", needTitle: "Write a short title.", sewnHint: "Add a photo of the finished cloth. The customer sees it under My sewn cloth in their account.", sewnAdd: "Add photo", sewnChange: "Change photo", sewnRemove: "Remove photo", sewnFail: "Could not save the photo. Try a smaller one.",
     noChats: "No messages yet. Customers who chat with your shop will appear here.", reply: "Write a reply…", send: "Send", guest: "Guest customer",
@@ -31,7 +31,7 @@ const L = {
     orders: "Oda", work: "Ayyukana", chats: "Hira", pay: "Biyan kuɗi", profile: "Bayani",
     setupH: "Kammala shirya shagonka", setupP: "Kwastomomi za su iya turo maka yadi idan shagonka a buɗe yake.", chk1: "Kwanakin dinki da adadin masu dinki", chk2: "Farashin kowane irin dinki", chk3: "Bayanan biyan kuɗi",
     openShop: "Buɗe shagona don oda", shopOpen: "Shagonka a buɗe yake don oda", closed: "Ba a buɗe don oda ba tukuna",
-    noOrders: "Babu oda tukuna. Za su bayyana a nan idan kwastomomi sun turo maka yadi.", paid: "An biya", customer: "Kwastoma", sizes: "Ma'auni", measureMe: "Kwastoma yana so ka auna shi", total: "Jimla", payNow: "An biya yanzu", delivery: "Kai gida", pickup: "Ɗauka da kansa", whatsapp: "Call", status: "Matsayi",
+    noOrders: "Babu oda tukuna. Za su bayyana a nan idan kwastomomi sun turo maka yadi.", paid: "An biya", waitPay: "Ana jiran ArewaWear ya tabbatar da biya", customer: "Kwastoma", sizes: "Ma'auni", measureMe: "Kwastoma yana so ka auna shi", total: "Jimla", payNow: "An biya yanzu", delivery: "Kai gida", pickup: "Ɗauka da kansa", whatsapp: "Call", status: "Matsayi",
     kindLbl: "Nau'i", kindWork: "Aikin da ka gama", kindMono: "Monogram (harafin suna)", needPrice: "Rubuta farashin yanki ɗaya.",
     workH: "Saka dinkunan da ka gama", workP: "Hotunan za su bayyana a babban shafi da kuma a shafinka don sabbin kwastomomi su ga aikinka.", photo: "Zaɓi hoto", whatIs: "Menene wannan? (misali Babban riga, fari)", priceOpt: "Farashi a ₦ (ba dole ba)", post: "Saka", del: "Share", noWork: "Babu abin da aka saka tukuna.", needPhoto: "Zaɓi hoto tukuna.", needTitle: "Rubuta ɗan taken.", sewnHint: "Ƙara hoton kayan da aka gama dinkinsa. Kwastoma zai gan shi a asusunsa ƙarƙashin Kayana da aka dinka.", sewnAdd: "Ƙara hoto", sewnChange: "Canza hoto", sewnRemove: "Cire hoto", sewnFail: "Ba a iya ajiye hoton ba. Gwada ƙarami.",
     noChats: "Babu saƙo tukuna. Kwastomomin da suka yi magana da shagonka za su bayyana a nan.", reply: "Rubuta amsa…", send: "Aika", guest: "Kwastoma baƙo",
@@ -190,6 +190,9 @@ function Capacity({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) 
 
 function Orders({ t, jobs, store, say }: P & { jobs: ReturnType<typeof useStore>["jobs"]; say: (m: string) => void }) {
   const [open, setOpen] = useState("");
+  // the fee ArewaWear keeps from an amount paid through it, and what the tailor receives (same split as Payouts)
+  const pct = commissionRate(store.settings);
+  const feeLine = (amt: number) => { const cut = commissionOn(amt, pct); return t.splitNote.replace("{fee}", money(cut)).replace("{net}", money(amt - cut)); };
   const patch = (id: string, p: Partial<{ status: JobStatus; paid: boolean; sewnPhoto: string; sewnAt: string; sewDays: number; sewDaysAt: string }>) => store.saveJobs(store.jobs.map(j => (j.id === id ? { ...j, ...p } : j)));
   // photo of the finished cloth for one order; the buyer sees it in "My sewn cloth"
   async function pickSewn(id: string, e: React.ChangeEvent<HTMLInputElement>) {
@@ -215,6 +218,7 @@ function Orders({ t, jobs, store, say }: P & { jobs: ReturnType<typeof useStore>
             <div className="r"><strong>{money(j.total)}</strong><span className={"tw-pill " + j.status.replace(" ", "-")}>{j.status}</span></div>
           </div>
           <div className="tw-row"><span>{j.garment}</span><span>{j.delivery === "delivery" ? t.delivery : t.pickup}</span></div>
+          {j.payNow > 0 && <p className="tw-note">{feeLine(j.payNow)}</p>}
           {open === j.id && (
             <div className="tw-more">
               {j.notes && <p>“{j.notes}”</p>}
@@ -227,7 +231,7 @@ function Orders({ t, jobs, store, say }: P & { jobs: ReturnType<typeof useStore>
           )}
           <div className="tw-actions">
             <select value={j.status} onChange={e => patch(j.id, { status: e.target.value as JobStatus })} aria-label={t.status}>{JOB_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}</select>
-            <label className="tw-check"><input type="checkbox" checked={j.paid} onChange={e => patch(j.id, { paid: e.target.checked })} /> {t.paid}</label>
+            <span className="tw-check">{j.paid ? "✅ " + t.paid : "⏳ " + t.waitPay}</span>
             <a className="tw-btn" target="_blank" rel="noreferrer" href={`tel:+${digits(j.phone)}`}>{t.whatsapp}</a>
           </div>
           {j.status !== "delivered" && j.status !== "cancelled" && (
@@ -257,6 +261,10 @@ function Work({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) => v
   const mine = store.posts.filter(p => p.tailor === shop.name);
   // Monogram items this shop posted: products in the Monogram category on the main page
   const monos = store.products.filter(p => p.seller === shop.name && p.type === "Monogram");
+  // fee split under a Monogram price, shown the same way the seller's product form shows it
+  const pct = commissionRate(store.settings);
+  const monoNum = Math.round(Number(price) || 0);
+  const monoCut = commissionOn(monoNum, pct);
   async function pick(e: React.ChangeEvent<HTMLInputElement>) { const f = e.target.files?.[0]; if (f) { try { setImg(await fileToDataUrl(f)); } catch {} } e.target.value = ""; }
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -282,6 +290,7 @@ function Work({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) => v
         <label>{t.whatIs}<input value={title} onChange={e => setTitle(e.target.value)} /></label>
         <label>{t.priceOpt}<input inputMode="numeric" value={price} onChange={e => setPrice(e.target.value.replace(/\D/g, ""))} /></label>
         <label>{t.kindLbl}<select value={kind} onChange={e => setKind(e.target.value === "Monogram" ? "Monogram" : "work")}><option value="work">{t.kindWork}</option><option value="Monogram">{t.kindMono}</option></select></label>
+        {kind === "Monogram" && monoNum > 0 && <p className="tw-note">{t.splitNote.replace("{fee}", money(monoCut)).replace("{net}", money(monoNum - monoCut))}</p>}
         <button className="primary-btn">{t.post}</button>
       </form>
       {mine.length + monos.length === 0 ? <div className="tw-empty">{t.noWork}</div> : (
