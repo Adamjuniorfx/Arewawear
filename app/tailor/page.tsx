@@ -190,9 +190,13 @@ function Capacity({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) 
 
 function Orders({ t, jobs, store, say }: P & { jobs: ReturnType<typeof useStore>["jobs"]; say: (m: string) => void }) {
   const [open, setOpen] = useState("");
-  // the fee ArewaWear keeps from an amount paid through it, and what the tailor receives (same split as Payouts)
-  const pct = commissionRate(store.settings);
-  const feeLine = (amt: number) => { const cut = commissionOn(amt, pct); return t.splitNote.replace("{fee}", money(cut)).replace("{net}", money(amt - cut)); };
+  // what ArewaWear keeps from the amount paid through it for one job, and what the tailor receives.
+  // Uses the percentage saved with the job, as Payouts does, so a later change in Settings does not move it.
+  const feeLine = (j: SewJob) => {
+    const rate = typeof j.commissionPct === "number" ? j.commissionPct : commissionRate(store.settings);
+    const cut = commissionOn(j.payNow, rate);
+    return t.splitNote.replace("{fee}", money(cut)).replace("{net}", money(j.payNow - cut));
+  };
   const patch = (id: string, p: Partial<{ status: JobStatus; paid: boolean; sewnPhoto: string; sewnAt: string; sewDays: number; sewDaysAt: string }>) => store.saveJobs(store.jobs.map(j => (j.id === id ? { ...j, ...p } : j)));
   // photo of the finished cloth for one order; the buyer sees it in "My sewn cloth"
   async function pickSewn(id: string, e: React.ChangeEvent<HTMLInputElement>) {
@@ -218,7 +222,7 @@ function Orders({ t, jobs, store, say }: P & { jobs: ReturnType<typeof useStore>
             <div className="r"><strong>{money(j.total)}</strong><span className={"tw-pill " + j.status.replace(" ", "-")}>{j.status}</span></div>
           </div>
           <div className="tw-row"><span>{j.garment}</span><span>{j.delivery === "delivery" ? t.delivery : t.pickup}</span></div>
-          {j.payNow > 0 && <p className="tw-note">{feeLine(j.payNow)}</p>}
+          {j.payNow > 0 && <p className="tw-note">{feeLine(j)}</p>}
           {open === j.id && (
             <div className="tw-more">
               {j.notes && <p>“{j.notes}”</p>}
