@@ -260,7 +260,6 @@ export function SewWizard({ t, account, tailor, store, onBack, onClose, onChat }
             <div className="wz-label">{t.w3Method}</div>
             <div className="wz-opts col">
               <button type="button" className={d.payMethod === "transfer" ? "opt on" : "opt"} onClick={() => set({ payMethod: "transfer" })}>{t.w3Transfer}</button>
-              {tp.cashOk && <button type="button" className={d.payMethod === "cash" ? "opt on" : "opt"} onClick={() => set({ payMethod: "cash" })}>{t.w3Cash}</button>}
               <button type="button" className="opt" disabled>{t.w3Online}</button>
             </div>
             {d.payMethod === "transfer" && (

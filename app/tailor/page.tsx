@@ -120,7 +120,7 @@ export default function TailorHome() {
     { id: "chats", label: t.chats, icon: "💬", n: chatBy.size }, { id: "pay", label: t.pay, icon: "💳" }, { id: "profile", label: t.profile, icon: "🧵" },
   ];
 
-  const setupDone = shop.avgDays > 0 && Object.values(shop.prices).every(v => v > 0) && !!(shop.pay?.bankName && shop.pay?.accountNumber || shop.pay?.cashOk);
+  const setupDone = shop.avgDays > 0 && Object.values(shop.prices).every(v => v > 0) && !!(shop.pay?.bankName && shop.pay?.accountNumber);
 
   return (
     <Shell>
@@ -347,7 +347,6 @@ function Pay({ t, shop, store, say }: P & { shop: Tailor; say: (m: string) => vo
       <label>{t.bank}<input value={f.bankName} onChange={e => setF({ ...f, bankName: e.target.value })} placeholder="e.g. GTBank" /></label>
       <label>{t.accName}<input value={f.accountName} onChange={e => setF({ ...f, accountName: e.target.value })} /></label>
       <label>{t.accNo}<input inputMode="numeric" value={f.accountNumber} onChange={e => setF({ ...f, accountNumber: e.target.value.replace(/[^\d ]/g, "") })} /></label>
-      <label className="tw-check"><input type="checkbox" checked={f.cashOk} onChange={e => setF({ ...f, cashOk: e.target.checked })} /> {t.cash}</label>
       <label>{t.dep}<input type="number" min={10} max={100} step={5} value={f.depositPct} onChange={e => setF({ ...f, depositPct: Number(e.target.value) })} /></label>
       {err && <div className="tw-err">{err}</div>}
       <button className="primary-btn">{t.save}</button>
