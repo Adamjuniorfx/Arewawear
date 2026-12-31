@@ -844,3 +844,17 @@ button, a { touch-action: manipulation; }
 .sewn-card figcaption { padding: 8px 10px; display: grid; gap: 2px; font-size: 13px; font-weight: 700; }
 .sewn-card figcaption small { color: var(--muted); font-size: 12px; font-weight: 600; }
 .sew-job .sew-days { display: block; margin-top: 6px; font-weight: 700; color: var(--g800); }
+
+/* account deletion: the red step in the profile, and the public privacy and deletion pages */
+.del-ask { color: #a32323 !important; border-color: #a32323 !important; }
+.del-ask:hover { background: #a32323 !important; color: #fff !important; }
+.del-yes { background: #a32323 !important; box-shadow: none !important; }
+.legal-page { max-width: 760px; margin: 0 auto; padding: 28px 20px 64px; color: var(--ink); font-size: 15px; line-height: 1.6; }
+.legal-page h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; color: var(--g900); }
+.legal-page h2 { font-size: 18px; margin: 28px 0 8px; color: var(--g800); }
+.legal-page p, .legal-page li { margin: 0 0 10px; }
+.legal-page ul { padding-left: 20px; margin: 0 0 12px; }
+.legal-page .legal-back { display: inline-block; margin-bottom: 18px; color: var(--g700); font-weight: 700; text-decoration: none; }
+.legal-page .legal-meta { color: var(--muted); font-size: 13px; margin-bottom: 22px; }
+.legal-page .legal-box { background: var(--lime-soft); border-radius: 16px; padding: 16px 18px; margin: 18px 0; }
+.legal-page .legal-ph { background: #fff3c4; border-radius: 4px; padding: 0 4px; }

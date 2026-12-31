@@ -490,7 +490,7 @@ export default function Home() {
             <p><MessageCircle size={14} /> <button className="footer-link-btn" onClick={() => setSupportOpen(true)}>{t.supportFooter}</button></p>
           </div>
           <div className="footer-links">
-            <a href="#shop">{t.shop.charAt(0) + t.shop.slice(1).toLowerCase()}</a><a href="#tailors">{t.findTailor}</a><a href="#how">{t.how}</a><a href="#sell">{t.becomeSeller}</a>
+            <a href="#shop">{t.shop.charAt(0) + t.shop.slice(1).toLowerCase()}</a><a href="#tailors">{t.findTailor}</a><a href="#how">{t.how}</a><a href="#sell">{t.becomeSeller}</a><a href="/privacy/">{t.footPrivacy}</a><a href="/delete-account/">{t.footDelete}</a>
           </div>
         </div>
         <div className="footer-bottom">{t.footerCopy} · {t.photos} <a className="admin-link" href="/admin/">Admin</a></div>

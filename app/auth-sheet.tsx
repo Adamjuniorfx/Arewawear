@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { X, ShoppingBag, Store, Scissors, ArrowRight, Phone } from "lucide-react";
 import { dict } from "./i18n";
-import { COUNTRIES, NG_STATES, ROLES, requestPasswordReset, tidyDetails, type Account, type AuthErr, type Details, type PayDetails, type Role, useAuthUser } from "./auth";
+import { COUNTRIES, NG_STATES, ROLES, deleteOwnAccount, requestPasswordReset, tidyDetails, type Account, type AuthErr, type Details, type PayDetails, type Role, useAuthUser } from "./auth";
 import { PinCard } from "./pin-ui";
 import { VerifyPanel } from "./verify";
 import { PayAccountCard, type PayLabels } from "./pay-account";
@@ -49,6 +49,10 @@ export function AuthSheet({ t, auth, mode: start, presetRole, startForgot, setti
   const [detBusy, setDetBusy] = useState(false);
   const [detErr, setDetErr] = useState("");
   const [detOk, setDetOk] = useState(false);
+  const [delAsk, setDelAsk] = useState(false); // second step of "Delete my account": the warning and the confirm button
+  const [delBusy, setDelBusy] = useState(false);
+  const [delErr, setDelErr] = useState("");
+  const [deleted, setDeleted] = useState(false);
   const set = (p: Partial<typeof f>) => { setF(x => ({ ...x, ...p })); setErr(""); };
   const setDetField = (p: Partial<typeof det>) => { setDet(x => ({ ...x, ...p })); setDetErr(""); };
   // the profile as it is shown: the account, with the details just saved over it
@@ -96,6 +100,15 @@ export function AuthSheet({ t, auth, mode: start, presetRole, startForgot, setti
     if (r === null) { setShown(tidyDetails(det)); setEditing(false); setDetOk(true); }
     else setDetErr(r === "fail" ? t.pfDetailsFail : msg[r]);
   }
+  async function doDelete() {
+    const a = auth.account; if (!a) return;
+    setDelBusy(true); setDelErr("");
+    // without the cloud, the account only lives on this phone
+    if (!cloudEnabled) { auth.remove(a.id); setDelBusy(false); setDeleted(true); return; }
+    const r = await deleteOwnAccount();
+    setDelBusy(false);
+    if (r === "done") setDeleted(true); else setDelErr(r === "open" ? t.pfDeleteOpen : t.pfDeleteFail);
+  }
 
   return (
     <div className="modal-backdrop chat-bd" onClick={onClose}>
@@ -106,7 +119,14 @@ export function AuthSheet({ t, auth, mode: start, presetRole, startForgot, setti
         </div>
 
         <div className="au-body">
-          {welcome ? (
+          {deleted ? (
+            <div className="au-done">
+              <div className="au-check">✓</div>
+              <h2>{t.pfDeletedTitle}</h2>
+              <p>{t.pfDeletedText}</p>
+              <button className="primary-btn" onClick={onClose}>{t.pfDeleteClose}</button>
+            </div>
+          ) : welcome ? (
             <div className="au-done">
               <div className="au-check">✓</div>
               <h2>{t.auJoined.replace("{name}", welcome.username)}</h2>
@@ -182,9 +202,23 @@ export function AuthSheet({ t, auth, mode: start, presetRole, startForgot, setti
               </Sec>
               <Sec id="privacy" title={t.pfPrivacy} open={openSec} setOpen={setOpenSec}>
                 <p className="au-note">{t.pfPrivacyText}</p>
+                <a className="outline-btn full" href="/privacy/">{t.pfPrivacyFull}</a>
               </Sec>
               <Sec id="faq" title={t.pfFaq} open={openSec} setOpen={setOpenSec}>
                 {t.pfFaqItems.map(([q, a]) => <div className="pf-faq" key={q}><strong>{q}</strong><p>{a}</p></div>)}
+              </Sec>
+              <Sec id="delete" title={t.pfDelete} open={openSec} setOpen={setOpenSec}>
+                <p className="au-note">{t.pfDeleteText}</p>
+                {!delAsk ? (
+                  <button className="outline-btn full del-ask" onClick={() => setDelAsk(true)}>{t.pfDeleteBtn}</button>
+                ) : (
+                  <>
+                    <div className="au-err">{t.pfDeleteWarn}</div>
+                    {delErr && <div className="au-err">{delErr}</div>}
+                    <button className="primary-btn del-yes" disabled={delBusy} onClick={doDelete}>{delBusy ? t.veBusy : t.pfDeleteYes}</button>
+                    <button className="outline-btn full" disabled={delBusy} onClick={() => { setDelAsk(false); setDelErr(""); }}>{t.pfPayCancel}</button>
+                  </>
+                )}
               </Sec>
             </div>
           ) : mode === "signin" && forgot ? (

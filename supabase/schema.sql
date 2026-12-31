@@ -154,3 +154,98 @@ language sql stable security definer set search_path = public, auth as $$
 $$;
 revoke all on function public.admin_verification() from public, anon;
 grant execute on function public.admin_verification() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Account deletion: a signed-in person deletes their own account from the app or the web.
+-- Refused while an order, sewing job or request is still in progress, and for admins.
+-- Orders and sewing jobs stay on record for payments and payouts, with the buyer's name,
+-- phone, address, measurements, notes and photos removed and the link to the account cut.
+-- ---------------------------------------------------------------------------
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  me uuid := auth.uid();
+  shops text[];
+  open_work bigint;
+begin
+  if me is null then
+    raise exception 'not_signed_in';
+  end if;
+  if public.is_admin() then
+    raise exception 'admin_account';
+  end if;
+
+  select coalesce(array_agg(n), '{}') into shops from public.my_shop_names() as n;
+
+  -- Stop while anything is still in progress, so nobody is left with unfinished work.
+  select
+    (select count(*) from public.docs d
+      where d.collection in ('orders', 'jobs', 'requests') and d.uid = me
+        and coalesce(d.data->>'status', '') not in ('delivered', 'cancelled', 'done'))
+    + (select count(*) from public.docs d
+      where d.collection = 'jobs' and d.data->>'tailor' = any(shops)
+        and coalesce(d.data->>'status', '') not in ('delivered', 'cancelled'))
+    + (select count(*) from public.docs d
+      where d.collection = 'orders'
+        and coalesce(d.data->>'status', '') not in ('delivered', 'cancelled')
+        and exists (select 1 from jsonb_array_elements(coalesce(d.data->'items', '[]'::jsonb)) as i
+                    where i->>'seller' = any(shops)))
+  into open_work;
+
+  if open_work > 0 then
+    raise exception 'open_work';
+  end if;
+
+  -- Orders and sewing jobs stay on record for payments and payouts, without the buyer's personal details.
+  update public.docs o
+  set uid = null,
+      data = jsonb_strip_nulls(jsonb_build_object(
+        'id', o.data->'id', 'date', o.data->'date', 'status', o.data->'status', 'total', o.data->'total',
+        'paid', o.data->'paid', 'payMethod', o.data->'payMethod', 'delivery', o.data->'delivery',
+        'fee', o.data->'fee', 'commission', o.data->'commission', 'commissionPct', o.data->'commissionPct',
+        'items', (select coalesce(jsonb_agg(i - 'mono'), '[]'::jsonb)
+                    from jsonb_array_elements(coalesce(o.data->'items', '[]'::jsonb)) as i),
+        'track', (select coalesce(jsonb_agg(jsonb_build_object('at', t->'at', 'kind', t->'kind')), '[]'::jsonb)
+                    from jsonb_array_elements(coalesce(o.data->'track', '[]'::jsonb)) as t),
+        'anonymized', true))
+  where o.collection = 'orders' and o.uid = me;
+
+  update public.docs j
+  set uid = null,
+      data = jsonb_strip_nulls(jsonb_build_object(
+        'id', j.data->'id', 'date', j.data->'date', 'tailor', j.data->'tailor', 'garment', j.data->'garment',
+        'handover', j.data->'handover', 'delivery', j.data->'delivery', 'payMethod', j.data->'payMethod',
+        'payPlan', j.data->'payPlan', 'tailorMeasures', j.data->'tailorMeasures', 'price', j.data->'price',
+        'payNow', j.data->'payNow', 'paid', j.data->'paid', 'fee', j.data->'fee', 'total', j.data->'total',
+        'status', j.data->'status', 'commission', j.data->'commission', 'commissionPct', j.data->'commissionPct',
+        'sewDays', j.data->'sewDays', 'sewDaysAt', j.data->'sewDaysAt', 'sewnAt', j.data->'sewnAt',
+        'anonymized', true))
+  where j.collection = 'jobs' and j.uid = me;
+
+  -- Queue entries for this account or for the shops it owns (must run before the shops are removed).
+  delete from public.docs
+  where collection = 'queue' and (uid = me or data->>'tailor' = any(shops));
+
+  -- Personal records that belong to this account.
+  delete from public.docs
+  where uid = me
+    and collection in ('accounts', 'id_checks', 'id_photos', 'badges', 'messages', 'requests', 'reviews', 'devices');
+
+  -- Shops and listings owned by this account.
+  delete from public.docs
+  where collection in ('stores', 'tailors', 'products', 'posts')
+    and data->>'ownerId' = me::text;
+
+  -- Finally remove the sign-in itself. Its sessions and identities are removed with it.
+  delete from auth.users where id = me;
+end;
+$fn$;
+
+comment on function public.delete_my_account() is 'Deletes the signed-in account and its personal data. Refuses while orders, jobs or requests are still in progress.';
+
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

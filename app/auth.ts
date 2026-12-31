@@ -243,6 +243,15 @@ function useCloudAccounts() {
   return { ready: c.ready, account: profile, accounts, register, login: signInWithEmail, logout, remove, savePay, saveDetails, pinName: pinName(), unlockPin: cloudUnlockPin };
 }
 
+/** Deletes the signed-in account and its personal data on the server, then signs this phone out. */
+export async function deleteOwnAccount(): Promise<"done" | "open" | "fail"> {
+  try { await cloudRpc("delete_my_account", {}); }
+  catch (e) { return String((e as Error)?.message ?? e).includes("open_work") ? "open" : "fail"; }
+  pinForget();
+  await cloudSignOut();
+  return "done";
+}
+
 export function useAuthUser() {
   if (cloudEnabled) return useCloudAccounts();
   return useLocalAccounts();
