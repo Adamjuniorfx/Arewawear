@@ -1,19 +1,32 @@
-name: Build Android APK
+name: Build Android app
 
-# Run by hand: Actions tab > Build Android APK > Run workflow.
+# Run by hand: Actions tab > Build Android app > Run workflow.
+#   debug-apk    a test APK to install on a phone (no secrets needed)
+#   release-aab  the signed bundle to upload to Google Play (needs the ANDROID_* secrets)
+
 on:
   workflow_dispatch:
+    inputs:
+      build:
+        description: 'What to build'
+        type: choice
+        default: debug-apk
+        options:
+          - debug-apk
+          - release-aab
 
 permissions:
   contents: read
 
 jobs:
-  build-apk:
+  build-android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      # The APK opens the live site, so website updates reach the phone without a new build.
+      # The app opens the live site, so website updates reach the phone without a new build.
       CAP_SERVER_URL: https://arewawear.vercel.app
+      # Google Play requires new apps and updates to target Android 16 (API 36) or later.
+      TARGET_SDK: '36'
 
     steps:
       - name: Check out the repository
@@ -29,6 +42,24 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Check the signing secrets are set (release only)
+        if: inputs.build == 'release-aab'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=0
+          [ -n "$KEYSTORE_BASE64" ] || { echo "Missing secret: ANDROID_KEYSTORE_BASE64"; missing=1; }
+          [ -n "$KEYSTORE_PASSWORD" ] || { echo "Missing secret: ANDROID_KEYSTORE_PASSWORD"; missing=1; }
+          [ -n "$KEY_ALIAS" ] || { echo "Missing secret: ANDROID_KEY_ALIAS"; missing=1; }
+          [ -n "$KEY_PASSWORD" ] || { echo "Missing secret: ANDROID_KEY_PASSWORD"; missing=1; }
+          if [ "$missing" -ne 0 ]; then
+            echo "Add the secrets under Settings > Secrets and variables > Actions, then run the workflow again."
+            exit 1
+          fi
 
       - name: Install npm packages
         run: npm install --no-audit --no-fund
@@ -48,6 +79,28 @@ jobs:
       - name: Copy the web app into the Android project
         run: npx cap sync android
 
+      - name: Set the Android target, toolchain and version code
+        run: |
+          # Target Android 16 (API 36) for Google Play.
+          sed -i -E "s/(compileSdkVersion *= *)[0-9]+/\1${TARGET_SDK}/; s/(targetSdkVersion *= *)[0-9]+/\1${TARGET_SDK}/" android/variables.gradle
+          grep -qE "targetSdkVersion *= *${TARGET_SDK}\b" android/variables.gradle || { echo "Could not set targetSdkVersion in android/variables.gradle"; exit 1; }
+          # Android Gradle Plugin 8.9.1 with Gradle 8.11.1 builds against API 36 cleanly, and it is what
+          # the AndroidX libraries that newer Firebase and Capacitor plugins pull in require.
+          sed -i -E 's#com\.android\.tools\.build:gradle:[0-9.]+#com.android.tools.build:gradle:8.9.1#' android/build.gradle
+          sed -i -E 's#gradle-[0-9.]+-(bin|all)\.zip#gradle-8.11.1-bin.zip#' android/gradle/wrapper/gradle-wrapper.properties
+          echo "android.suppressUnsupportedCompileSdk=${TARGET_SDK}" >> android/gradle.properties
+          # Google Play only accepts a higher version code each time, so use the run number and attempt.
+          VERSION_CODE=$((GITHUB_RUN_NUMBER * 10 + GITHUB_RUN_ATTEMPT))
+          sed -i -E "s/versionCode [0-9]+/versionCode ${VERSION_CODE}/" android/app/build.gradle
+          grep -q "versionCode ${VERSION_CODE}" android/app/build.gradle || { echo "Could not set versionCode"; exit 1; }
+          # Build with the build tools the next step installs.
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          android {
+              buildToolsVersion "36.0.0"
+          }
+          GRADLE
+
       - name: Install the Android platform and build tools
         run: |
           # The runner already has the Android SDK, so call its sdkmanager directly.
@@ -58,20 +111,80 @@ jobs:
             exit 1
           fi
           SDK_LEVEL=$(grep -oE 'compileSdkVersion *= *[0-9]+' android/variables.gradle | grep -oE '[0-9]+$' || true)
-          SDK_LEVEL=${SDK_LEVEL:-35}
+          SDK_LEVEL=${SDK_LEVEL:-${TARGET_SDK}}
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-${SDK_LEVEL}" "build-tools;${SDK_LEVEL}.0.0"
 
+      - name: Set up release signing (release only)
+        if: inputs.build == 'release-aab'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          // Release signing with the upload key. The alias and passwords come from the environment (GitHub secrets).
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("upload-keystore.jks")
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          GRADLE
+
       - name: Build the debug APK
+        if: inputs.build == 'debug-apk'
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Upload the APK
+      - name: Check the APK targets Android 16 (API 36)
+        if: inputs.build == 'debug-apk'
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          "$SDK_ROOT/build-tools/${TARGET_SDK}.0.0/aapt2" dump badging android/app/build/outputs/apk/debug/app-debug.apk \
+            | grep -E "targetSdkVersion:'${TARGET_SDK}'" \
+            || { echo "The APK does not target API ${TARGET_SDK}"; exit 1; }
+
+      - name: Build the release bundle for Google Play
+        if: inputs.build == 'release-aab'
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease --no-daemon
+
+      - name: Upload the debug APK
+        if: inputs.build == 'debug-apk'
         uses: actions/upload-artifact@v4
         with:
           name: arewawear-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload the release bundle
+        if: inputs.build == 'release-aab'
+        uses: actions/upload-artifact@v4
+        with:
+          name: arewawear-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Remove the signing key from the runner
+        if: always()
+        run: rm -f android/app/upload-keystore.jks
