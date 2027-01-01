@@ -126,9 +126,13 @@ export async function cloudSignIn(email: string, password: string): Promise<stri
   notify();
   return uidNow;
 }
+const beforeSignOut: (() => Promise<void>)[] = [];
+/** Runs before each sign-out, while the sign-in still works. Used to stop push notifications on this phone. */
+export function onBeforeSignOut(fn: () => Promise<void>) { beforeSignOut.push(fn); }
 /** Back to an anonymous visitor. */
 export async function cloudSignOut() {
   if (!cloudEnabled) return;
+  for (const fn of beforeSignOut) { try { await fn(); } catch {} }
   saveSession(null);
   await ensure();
 }

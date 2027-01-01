@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Sora } from "next/font/google";
 import "./globals.css";
 import PwaRegister from "./pwa-register";
+import PushRegister from "./push-register";
 import { PinGate } from "./pin-gate";
 
 const body = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-body", display: "swap" });
@@ -25,7 +26,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${body.variable} ${display.variable}`}>
-      <body>{children}<PwaRegister /><PinGate /></body>
+      <body>{children}<PwaRegister /><PushRegister /><PinGate /></body>
     </html>
   );
 }

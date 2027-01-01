@@ -76,6 +76,31 @@ jobs:
       - name: Apply the app icon and splash screen from resources/
         run: npm run assets
 
+      - name: Add push notifications (only when the Firebase config secret is set)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          BUILD_KIND: ${{ inputs.build }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "GOOGLE_SERVICES_JSON_BASE64 is not set, so this build has no push notifications."
+            if [ "$BUILD_KIND" = "release-aab" ]; then
+              echo "::warning::The Google Play bundle is being built without push notifications."
+            fi
+            exit 0
+          fi
+          # Added for this run only, so the Capacitor sync below can find the plugin. Nothing is committed.
+          npm install --no-audit --no-fund @capacitor/push-notifications@7
+          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
+          # The Firebase Gradle plugin reads google-services.json, so it is added to the build here.
+          sed -i "/com.android.tools.build:gradle/a\\        classpath 'com.google.gms:google-services:4.4.2'" android/build.gradle
+          grep -q "google-services:4.4.2" android/build.gradle || { echo "Could not add the Google services plugin"; exit 1; }
+          echo "apply plugin: 'com.google.gms.google-services'" >> android/app/build.gradle
+          # Android 13 and later only show notifications once the app has this permission.
+          if ! grep -q "POST_NOTIFICATIONS" android/app/src/main/AndroidManifest.xml; then
+            sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS" /><application#' android/app/src/main/AndroidManifest.xml
+          fi
+          grep -q "POST_NOTIFICATIONS" android/app/src/main/AndroidManifest.xml || { echo "Could not add the notification permission"; exit 1; }
+
       - name: Copy the web app into the Android project
         run: npx cap sync android
 

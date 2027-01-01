@@ -46,7 +46,7 @@ $$;
 create or replace function public.can_write(c text, row_uid uuid, row_data jsonb)
 returns boolean language sql stable security definer set search_path = public as $$
   select public.is_admin() or auth.uid() is not null and (
-       (row_uid = auth.uid() and c in ('orders', 'requests', 'reviews', 'jobs', 'queue', 'accounts', 'messages'))
+       (row_uid = auth.uid() and c in ('orders', 'requests', 'reviews', 'jobs', 'queue', 'accounts', 'messages', 'devices'))
     or (c in ('tailors', 'stores', 'products', 'posts') and row_data->>'ownerId' = auth.uid()::text)
     or (c in ('jobs', 'messages', 'queue') and row_data->>'tailor' in (select public.my_shop_names()))
     or (c = 'orders' and exists (
@@ -65,6 +65,7 @@ returns boolean language sql stable security definer set search_path = public as
   select public.is_admin() or auth.uid() is not null and (
        (c in ('tailors', 'stores', 'products', 'posts') and row_data->>'ownerId' = auth.uid()::text)
     or (c = 'queue' and row_data->>'tailor' in (select public.my_shop_names()))
+    or (c = 'devices' and row_uid = auth.uid())
   );
 $$;
 
@@ -249,3 +250,107 @@ comment on function public.delete_my_account() is 'Deletes the signed-in account
 
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Push notifications: when an order or sewing job changes status, the buyer's phones are told.
+-- A phone keeps one record: collection 'devices', id = its push token, uid = the person signed in on it.
+-- A database trigger asks the push-status Edge Function (supabase/functions/push-status) to send,
+-- through pg_net. The shared secret is kept in Vault and is never shown; the function checks it with
+-- push_secret_matches. The function address below is this project's: change it for a new project.
+-- ---------------------------------------------------------------------------
+create extension if not exists supabase_vault;
+create extension if not exists pg_net with schema extensions;
+
+do $$
+begin
+  if not exists (select 1 from vault.secrets where name = 'push_trigger_secret') then
+    perform vault.create_secret(
+      replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+      'push_trigger_secret',
+      'Shared secret the database sends to the push-status Edge Function');
+  end if;
+end
+$$;
+
+-- Only the function (with the service role) may ask whether a secret is the right one.
+create or replace function public.push_secret_matches(p text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select p is not null and exists (
+    select 1 from vault.decrypted_secrets where name = 'push_trigger_secret' and decrypted_secret = p);
+$$;
+revoke all on function public.push_secret_matches(text) from public, anon, authenticated;
+grant execute on function public.push_secret_matches(text) to service_role;
+
+-- A phone's push token belongs to whoever is signed in on it now. Registering it removes any other
+-- account's record of the same token, so an earlier account's order updates stop reaching this phone.
+create or replace function public.register_push_token(p_token text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+begin
+  if auth.uid() is null then
+    raise exception 'not_signed_in';
+  end if;
+  if p_token is null or length(p_token) < 20 or length(p_token) > 4096 then
+    raise exception 'bad_token';
+  end if;
+  delete from public.docs
+  where collection = 'devices' and id = p_token and uid is distinct from auth.uid();
+  insert into public.docs (collection, id, uid, data, updated_at)
+  values ('devices', p_token, auth.uid(),
+          jsonb_build_object('token', p_token, 'platform', 'android', 'date', now()), now())
+  on conflict (collection, id) do update
+    set uid = excluded.uid, data = excluded.data, updated_at = excluded.updated_at;
+end;
+$fn$;
+
+-- Signing out removes this phone's token, so order updates for that account stop arriving.
+create or replace function public.release_push_token(p_token text)
+returns void
+language sql
+security definer
+set search_path = ''
+as $fn$
+  delete from public.docs
+  where collection = 'devices' and id = p_token and uid = auth.uid();
+$fn$;
+
+revoke all on function public.register_push_token(text) from public, anon;
+grant execute on function public.register_push_token(text) to authenticated;
+revoke all on function public.release_push_token(text) from public, anon;
+grant execute on function public.release_push_token(text) to authenticated;
+
+-- Runs after an order or job status changes. A failed request is only logged, so it never blocks the change.
+create or replace function public.push_on_status_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  shared text;
+begin
+  begin
+    select decrypted_secret into shared from vault.decrypted_secrets where name = 'push_trigger_secret';
+    perform net.http_post(
+      url := 'https://gswopxjmpsmvxdbhbncg.supabase.co/functions/v1/push-status',
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', shared),
+      body := jsonb_build_object('collection', new.collection, 'id', new.id, 'uid', new.uid, 'status', new.data->>'status'),
+      timeout_milliseconds := 10000);
+  exception when others then
+    raise warning 'push not sent: %', sqlerrm;
+  end;
+  return new;
+end;
+$fn$;
+revoke all on function public.push_on_status_change() from public, anon, authenticated;
+
+drop trigger if exists push_on_status_change on public.docs;
+create trigger push_on_status_change
+  after update on public.docs
+  for each row
+  when (new.collection in ('orders', 'jobs') and new.uid is not null
+        and old.data->>'status' is distinct from new.data->>'status')
+  execute function public.push_on_status_change();
