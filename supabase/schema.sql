@@ -231,10 +231,10 @@ begin
   delete from public.docs
   where collection = 'queue' and (uid = me or data->>'tailor' = any(shops));
 
-  -- Personal records that belong to this account.
+  -- Personal records that belong to this account, including feedback sent from the in-app prompt.
   delete from public.docs
   where uid = me
-    and collection in ('accounts', 'id_checks', 'id_photos', 'badges', 'messages', 'requests', 'reviews', 'devices');
+    and collection in ('accounts', 'id_checks', 'id_photos', 'badges', 'messages', 'requests', 'reviews', 'devices', 'feedback');
 
   -- Shops and listings owned by this account.
   delete from public.docs
@@ -250,6 +250,51 @@ comment on function public.delete_my_account() is 'Deletes the signed-in account
 
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Feedback from the in-app prompt. Signed-in accounts only; one row per account.
+create or replace function public.submit_feedback(p_rating int, p_message text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $fn$
+declare
+  me uuid := auth.uid();
+  msg text := nullif(btrim(coalesce(p_message, '')), '');
+begin
+  if me is null or coalesce(auth.jwt() ->> 'email', '') = '' then
+    raise exception 'not_signed_in';
+  end if;
+  if p_rating is null or p_rating < 1 or p_rating > 5 then
+    raise exception 'bad_rating';
+  end if;
+  if msg is not null and char_length(msg) > 2000 then
+    raise exception 'message_too_long';
+  end if;
+
+  -- One row per account: a new submission replaces the earlier one.
+  insert into public.docs (collection, id, uid, data, updated_at)
+  values (
+    'feedback',
+    me::text,
+    me,
+    jsonb_build_object(
+      'rating', p_rating,
+      'message', msg,
+      'date', to_char(now() at time zone 'utc', 'YYYY-MM-DD')
+    ),
+    now()
+  )
+  on conflict (collection, id) do update
+    set data = excluded.data,
+        updated_at = excluded.updated_at;
+end;
+$fn$;
+
+revoke all on function public.submit_feedback(int, text) from public, anon;
+grant execute on function public.submit_feedback(int, text) to authenticated;
+comment on function public.submit_feedback(int, text) is 'Saves the rating and optional message from the in-app feedback prompt for the signed-in account. One row per account.';
 
 -- ---------------------------------------------------------------------------
 -- Push notifications: when an order or sewing job changes status, the buyer's phones are told.

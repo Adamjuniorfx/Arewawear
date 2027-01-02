@@ -40,7 +40,7 @@ export default function DeleteAccountPage() {
       <ul>
         <li>Your login, profile, email address, phone number and address.</li>
         <li>ID photos and ID checks.</li>
-        <li>Your messages, reviews and custom requests.</li>
+        <li>Your messages, reviews, feedback and custom requests.</li>
         <li>Notification device details.</li>
         <li>Any shop, store, product or post you own.</li>
       </ul>

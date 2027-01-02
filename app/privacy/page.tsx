@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     <main className="legal-page">
       <a className="legal-back" href="/">← ArewaWear</a>
       <h1>Privacy policy</h1>
-      <p className="legal-meta">Last updated 31 December 2026</p>
+      <p className="legal-meta">Last updated 2 January 2027</p>
 
       <div className="legal-box">
         <p>
@@ -49,6 +49,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Reviews:</strong> the name, rating and comment you post.
+        </li>
+        <li>
+          <strong>Feedback:</strong> the star rating and any message you send from the feedback prompt. If you are signed in,
+          it is saved to your account. If you are not, it reaches us by email.
         </li>
         <li>
           <strong>Notifications:</strong> once push notifications are switched on, a device token that lets us send you order
@@ -99,7 +103,7 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        When you delete your account, we remove your login, profile, ID photos and checks, messages, reviews, custom
+        When you delete your account, we remove your login, profile, ID photos and checks, messages, reviews, feedback, custom
         requests, notification device details, and any shop, store, product or post you own.
       </p>
       <p>

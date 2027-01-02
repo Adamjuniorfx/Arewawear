@@ -433,6 +433,14 @@ footer { background: var(--g900); color: #cfe3bd; padding: 56px 6% 28px; border-
 .request-modal textarea { min-height: 90px; resize: vertical; }
 .full { width: 100%; justify-content: center; margin-top: 12px; }
 
+/* ---------- feedback prompt ---------- */
+.fb-modal .fb-note { margin: 16px 0 8px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.fb-modal .fb-note a { color: var(--g700); font-weight: 700; overflow-wrap: anywhere; }
+.fb-modal .fb-stars { margin: 0 0 6px; gap: 6px; }
+.fb-modal .fb-stars .st { font-size: 40px; line-height: 1; }
+.fb-modal .primary-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
+.fb-thanks { text-align: center; }
+
 /* ---------- responsive ---------- */
 @media (max-width: 1000px) {
   .hero { grid-template-columns: 1fr; padding: 50px 6% 80px; gap: 50px; min-height: 0; }
